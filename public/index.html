@@ -34,6 +34,16 @@
     </section>
   </main>
 
+  <dialog id="palette" aria-labelledby="palette-title">
+    <h2 id="palette-title">色をえらぶ</h2>
+    <div id="recent-wrap"><h3>最近使った色</h3><div id="recent" class="grid"></div></div>
+    <div id="swatches" class="grid"></div>
+    <div class="row">
+      <label class="tool make">🎨 自分で色を作る<input id="custom" type="color"></label>
+      <form method="dialog"><button class="tool">とじる</button></form>
+    </div>
+  </dialog>
+
   <dialog id="done" aria-labelledby="done-title">
     <form method="dialog">
       <h2 id="done-title">いい絵！</h2>

@@ -1,9 +1,10 @@
 // 絵のデータ。画像ではなく「線の集まり」として持つ（軽い・どの大きさでもきれい・あとから描く過程を再生できる）。
-//   線 = { c: 色の番号, w: 太さ, p: [x, y, x, y, ...] }   座標は 0〜SIZE の整数
+//   線 = { c: 色 "#rrggbb"（消しゴムは ""）, w: 太さ, p: [x, y, x, y, ...] }   座標は 0〜SIZE の整数
 //   全消し = { clear: true }
 
 export const SIZE = 600;
 export const PAPER = "#ffffff";
+// いつも出ている色
 export const COLORS = [
   { name: "くろ", hex: "#22263a" },
   { name: "はいいろ", hex: "#9aa1b2" },
@@ -17,10 +18,10 @@ export const COLORS = [
   { name: "むらさき", hex: "#8a4fd0" },
   { name: "ももいろ", hex: "#ff8fb4" },
   { name: "はだいろ", hex: "#ffd9b8" },
-  { name: "おうどいろ", hex: "#d6a045" },
   { name: "ちゃいろ", hex: "#8b5733" },
 ];
-export const ERASER = -1; // 消しゴム＝紙の色で塗る
+export const ERASER = ""; // 消しゴム＝紙の色で塗る
+const HEX = /^#[0-9a-f]{6}$/;
 export const WIDTHS = [4, 9, 18, 40];
 
 const clamp = (n) => Math.max(0, Math.min(SIZE, Math.round(n)));
@@ -40,7 +41,7 @@ export function drawStroke(ctx, s, points = Infinity) {
   const p = s.p;
   const n = Math.min(p.length / 2, points);
   if (n < 1) return;
-  const color = s.c === ERASER ? PAPER : COLORS[s.c]?.hex || COLORS[0].hex;
+  const color = s.c === ERASER ? PAPER : s.c;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = s.w;
@@ -79,9 +80,9 @@ export function finalStrokes(ops) {
   return ops.slice(at + 1);
 }
 
-// 何か描いてあるか（消しゴムだけは白紙あつかい）
+// 何か描いてあるか（消しゴムと白だけなら白紙あつかい）
 export function hasInk(ops) {
-  return finalStrokes(ops).some((s) => s.c !== ERASER);
+  return finalStrokes(ops).some((s) => s.c !== ERASER && s.c !== PAPER);
 }
 
 // 保存してあったデータが壊れていないか
@@ -92,7 +93,7 @@ export function validOps(ops) {
       (o) =>
         o &&
         (o.clear === true ||
-          ((o.c === ERASER || COLORS[o.c]) &&
+          ((o.c === ERASER || HEX.test(o.c)) &&
             WIDTHS.includes(o.w) &&
             Array.isArray(o.p) &&
             o.p.length >= 2 &&

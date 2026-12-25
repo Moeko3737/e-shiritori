@@ -1,5 +1,5 @@
 // 描く画面のキャンバス。指・ペン・マウスのどれでも描ける。
-import { SIZE, ERASER, addPoint, drawAll, drawStroke, hasInk, validOps } from "./strokes.js";
+import { SIZE, COLORS, ERASER, addPoint, drawAll, drawStroke, hasInk, validOps } from "./strokes.js";
 
 const SCALE = 2; // 絵は 600 四方の座標で持ち、画面には 1200 四方で描く（高精細の画面でもぼやけない）
 
@@ -10,7 +10,7 @@ export class Pad {
     this.onChange = onChange;
     this.ops = [];
     this.redoOps = [];
-    this.color = 0;
+    this.color = COLORS[0].hex;
     this.width = 9;
     this.erasing = false;
     this.current = null;
