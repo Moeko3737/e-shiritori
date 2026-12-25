@@ -1,0 +1,6 @@
+name = "e-shiritori"
+compatibility_date = "2025-09-01"
+
+# public/ の中身（画面のファイル）をそのまま配信する
+[assets]
+directory = "./public"

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>絵しりとり</title>
+  <meta name="description" content="前の絵を推理して、続きを1枚描く。8枚たまったら答え合わせ。">
+  <meta name="theme-color" content="#ffcf33">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header>
+    <h1>絵しりとり</h1>
+    <button id="hint" class="pill" type="button">💡 お題のヒント</button>
+  </header>
+
+  <main>
+    <div class="sheet">
+      <canvas id="pad" aria-label="絵を描くところ"></canvas>
+    </div>
+
+    <section class="tools" aria-label="道具">
+      <div id="colors" role="group" aria-label="色"></div>
+      <div class="row">
+        <div id="widths" role="group" aria-label="太さ"></div>
+        <button id="eraser" class="tool" type="button">消しゴム</button>
+      </div>
+      <div class="row">
+        <button id="undo" class="tool" type="button">↩ もどす</button>
+        <button id="redo" class="tool" type="button">↪ やりなおす</button>
+        <button id="clear" class="tool" type="button">全部消す</button>
+      </div>
+      <button id="finish" class="go" type="button">かけた！</button>
+    </section>
+  </main>
+
+  <dialog id="done" aria-labelledby="done-title">
+    <form method="dialog">
+      <h2 id="done-title">いい絵！</h2>
+      <canvas id="replay" role="img" aria-label="描いた絵の早送り"></canvas>
+      <p>いまは描き心地のお試し版です。しりとりをつなぐ機能は、これから付きます。</p>
+      <div class="row">
+        <button id="again" class="tool" type="button">▶ もう一度見る</button>
+        <button class="go" value="close">つづきを描く</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="/js/draw.js"></script>
+</body>
+</html>
