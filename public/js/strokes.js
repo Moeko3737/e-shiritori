@@ -1,6 +1,5 @@
 // 絵のデータ。画像ではなく「線の集まり」として持つ（軽い・どの大きさでもきれい・あとから描く過程を再生できる）。
-//   線 = { c: 色 "#rrggbb"（消しゴムは ""）, w: 太さ, p: [x, y, x, y, ...] }   座標は 0〜SIZE の整数
-//   全消し = { clear: true }
+//   線 = { c: 色 "#rrggbb"（消しゴムは ""）, w: 太さ, l: レイヤー 0〜2, p: [x, y, x, y, ...] }   座標は 0〜SIZE の整数
 
 export const SIZE = 600;
 export const PAPER = "#ffffff";
@@ -20,8 +19,10 @@ export const COLORS = [
   { name: "はだいろ", hex: "#ffd9b8" },
   { name: "ちゃいろ", hex: "#8b5733" },
 ];
-export const ERASER = ""; // 消しゴム＝紙の色で塗る
+export const ERASER = ""; // 消しゴム＝そのレイヤーだけ透明にもどす
 const HEX = /^#[0-9a-f]{6}$/;
+export const LAYERS = 3; // 0がいちばん下
+export const layerOf = (s) => s.l || 0;
 export const WIDTHS = [4, 9, 18, 40];
 
 const clamp = (n) => Math.max(0, Math.min(SIZE, Math.round(n)));
@@ -41,7 +42,8 @@ export function drawStroke(ctx, s, points = Infinity) {
   const p = s.p;
   const n = Math.min(p.length / 2, points);
   if (n < 1) return;
-  const color = s.c === ERASER ? PAPER : s.c;
+  const color = s.c === ERASER ? "#000000" : s.c;
+  ctx.globalCompositeOperation = s.c === ERASER ? "destination-out" : "source-over";
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = s.w;
@@ -64,25 +66,20 @@ export function drawStroke(ctx, s, points = Infinity) {
   ctx.stroke();
 }
 
-export function paper(ctx) {
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, SIZE, SIZE);
-}
-
-export function drawAll(ctx, ops) {
-  paper(ctx);
-  for (const o of ops) o.clear ? paper(ctx) : drawStroke(ctx, o);
-}
-
-// 投稿するとき：最後の「全消し」より前はいらない
-export function finalStrokes(ops) {
-  const at = ops.findLastIndex((o) => o.clear);
-  return ops.slice(at + 1);
+// 投稿・再生に使う線だけを取り出す：全消しより前と、かくしたレイヤーはいらない
+//   全消し = { clear: true }   1枚だけ消す = { clear: true, l: レイヤー }
+export function finalStrokes(ops, hidden = []) {
+  let out = [];
+  for (const o of ops) {
+    if (!o.clear) out.push(o);
+    else out = o.l === undefined ? [] : out.filter((s) => layerOf(s) !== o.l);
+  }
+  return out.filter((s) => !hidden.includes(layerOf(s)));
 }
 
 // 何か描いてあるか（消しゴムと白だけなら白紙あつかい）
-export function hasInk(ops) {
-  return finalStrokes(ops).some((s) => s.c !== ERASER && s.c !== PAPER);
+export function hasInk(strokes) {
+  return strokes.some((s) => s.c !== ERASER && s.c !== PAPER);
 }
 
 // 保存してあったデータが壊れていないか
@@ -92,6 +89,7 @@ export function validOps(ops) {
     ops.every(
       (o) =>
         o &&
+        (o.l === undefined || (Number.isInteger(o.l) && o.l >= 0 && o.l < LAYERS)) &&
         (o.clear === true ||
           ((o.c === ERASER || HEX.test(o.c)) &&
             WIDTHS.includes(o.w) &&

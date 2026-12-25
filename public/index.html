@@ -26,8 +26,9 @@
         <button id="eraser" class="tool" type="button">消しゴム</button>
       </div>
       <div class="row">
-        <button id="undo" class="tool" type="button">↩ もどす</button>
-        <button id="redo" class="tool" type="button">↪ やりなおす</button>
+        <button id="undo" class="tool" type="button" aria-label="もどす" title="もどす">↩</button>
+        <button id="redo" class="tool" type="button" aria-label="やりなおす" title="やりなおす">↪</button>
+        <button id="layer" class="tool" type="button" aria-haspopup="dialog">レイヤー1</button>
         <button id="clear" class="tool" type="button">全部消す</button>
       </div>
       <button id="finish" class="go" type="button">かけた！</button>
@@ -40,20 +41,27 @@
     <div id="swatches" class="grid"></div>
     <div class="row">
       <label class="tool make">🎨 自分で色を作る<input id="custom" type="color"></label>
-      <form method="dialog"><button class="tool">とじる</button></form>
+      <button class="tool" type="button" data-close>とじる</button>
     </div>
   </dialog>
 
+  <dialog id="layers" aria-labelledby="layers-title">
+    <h2 id="layers-title">レイヤー</h2>
+    <ul id="layer-list"></ul>
+    <p>上にあるものほど手前に見えます。かくしたレイヤーは、できあがりの絵に入りません。</p>
+    <div class="row"><button class="tool" type="button" data-close>とじる</button></div>
+  </dialog>
+
   <dialog id="done" aria-labelledby="done-title">
-    <form method="dialog">
+    <div>
       <h2 id="done-title">いい絵！</h2>
       <canvas id="replay" role="img" aria-label="描いた絵の早送り"></canvas>
       <p>いまは描き心地のお試し版です。しりとりをつなぐ機能は、これから付きます。</p>
       <div class="row">
         <button id="again" class="tool" type="button">▶ もう一度見る</button>
-        <button class="go" value="close">つづきを描く</button>
+        <button class="go" type="button" data-close>つづきを描く</button>
       </div>
-    </form>
+    </div>
   </dialog>
   <script type="module" src="/js/draw.js"></script>
 </body>

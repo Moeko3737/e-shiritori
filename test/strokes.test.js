@@ -16,7 +16,7 @@ test("全消しより前の線は投稿に入れない。消しゴムだけな�
   const a = { c: "#22263a", w: 9, p: [1, 1] };
   const e = { c: ERASER, w: 9, p: [2, 2] };
   assert.deepEqual(finalStrokes([a, { clear: true }, e]), [e]);
-  assert.equal(hasInk([a, { clear: true }, e]), false);
+  assert.equal(hasInk(finalStrokes([a, { clear: true }, e])), false);
   assert.equal(hasInk([a, e]), true);
   assert.equal(hasInk([{ c: "#ffffff", w: 9, p: [1, 1] }]), false);
 });
@@ -35,4 +35,14 @@ test("「もっと色」は重複のない正しい色コードだけ", () => {
   assert.equal(MORE.length, 84);
   assert.equal(new Set(MORE).size, 84);
   assert.ok(MORE.every((c) => /^#[0-9a-f]{6}$/.test(c)));
+});
+
+test("レイヤー：1枚だけ消す・かくす。消した・かくした絵は投稿に入らない", () => {
+  const s = (l) => ({ c: "#22263a", w: 9, l, p: [1, 1] });
+  const [a, b, c] = [s(0), s(1), s(2)];
+  assert.deepEqual(finalStrokes([a, b, c, { clear: true, l: 0 }]), [b, c]);
+  assert.deepEqual(finalStrokes([a, b, c], [1]), [a, c]);
+  assert.deepEqual(finalStrokes([a, { clear: true, l: 0 }, a]), [a]);
+  assert.equal(validOps([a, b, c, { clear: true, l: 2 }]), true);
+  assert.equal(validOps([s(3)]), false);
 });

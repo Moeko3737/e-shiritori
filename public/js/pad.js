@@ -1,7 +1,6 @@
 // 描く画面のキャンバス。指・ペン・マウスのどれでも描ける。
-import { SIZE, COLORS, ERASER, addPoint, drawAll, drawStroke, hasInk, validOps } from "./strokes.js";
-
-const SCALE = 2; // 絵は 600 四方の座標で持ち、画面には 1200 四方で描く（高精細の画面でもぼやけない）
+import { SIZE, LAYERS, COLORS, ERASER, addPoint, finalStrokes, layerOf, validOps } from "./strokes.js";
+import { Picture } from "./picture.js";
 
 export class Pad {
   constructor(canvas, { key, onChange }) {
@@ -13,12 +12,12 @@ export class Pad {
     this.color = COLORS[0].hex;
     this.width = 9;
     this.erasing = false;
+    this.layer = 0;
+    this.hidden = []; // かくしているレイヤー
     this.current = null;
     this.pointer = null;
     this.penAt = 0;
-    canvas.width = canvas.height = SIZE * SCALE;
-    this.ctx = canvas.getContext("2d");
-    this.ctx.scale(SCALE, SCALE);
+    this.picture = new Picture(canvas);
     this.load();
     this.redraw();
 
@@ -46,9 +45,11 @@ export class Pad {
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {}
-    this.current = { c: this.erasing ? ERASER : this.color, w: this.width, p: [] };
+    this.current = { c: this.erasing ? ERASER : this.color, w: this.width, l: this.layer, p: [] };
     addPoint(this.current, ...this.pos(e));
-    drawStroke(this.ctx, this.current);
+    this.setHidden(this.layer, false); // かくしたまま描いて「描けない」とならないように
+    this.picture.add(this.current);
+    this.picture.show(this.hidden);
   }
 
   move(e) {
@@ -58,7 +59,9 @@ export class Pad {
     const events = e.getCoalescedEvents?.() || [];
     let added = false;
     for (const ev of events.length ? events : [e]) added = addPoint(this.current, ...this.pos(ev)) || added;
-    if (added) drawStroke(this.ctx, this.current);
+    if (!added) return;
+    this.picture.add(this.current);
+    this.picture.show(this.hidden);
   }
 
   up(e) {
@@ -67,7 +70,7 @@ export class Pad {
     this.ops.push(this.current);
     this.current = null;
     this.redoOps = [];
-    this.redraw(); // 重ね描きのふちをきれいにする
+    this.redraw(this.layer); // 重ね描きのふちをきれいにする
     this.changed();
   }
 
@@ -85,17 +88,34 @@ export class Pad {
     this.changed();
   }
 
-  // 全部消す（「もどす」で元に戻せる）
-  clear() {
-    if (this.current || !hasInk(this.ops)) return;
-    this.ops.push({ clear: true });
+  // 全部消す。layer を渡すとその1枚だけ（どちらも「もどす」で元に戻せる）
+  clear(layer) {
+    if (this.current || this.isEmpty(layer)) return;
+    this.ops.push(layer === undefined ? { clear: true } : { clear: true, l: layer });
     this.redoOps = [];
     this.redraw();
     this.changed();
   }
 
-  redraw() {
-    drawAll(this.ctx, this.ops);
+  isEmpty(layer) {
+    return !finalStrokes(this.ops).some((s) => layer === undefined || layerOf(s) === layer);
+  }
+
+  // 見えている絵（投稿されるのはこれ）
+  strokes() {
+    return finalStrokes(this.ops, this.hidden);
+  }
+
+  setHidden(layer, hide) {
+    if (this.hidden.includes(layer) === hide) return;
+    this.hidden = hide ? [...this.hidden, layer] : this.hidden.filter((l) => l !== layer);
+    this.picture.show(this.hidden);
+    this.changed();
+  }
+
+  redraw(layer) {
+    this.picture.reset(finalStrokes(this.ops), layer);
+    this.picture.show(this.hidden);
   }
 
   changed() {
@@ -106,14 +126,17 @@ export class Pad {
   // 1本描くたびに端末へ保存。閉じても、ログインから戻ってきても消えない
   save() {
     try {
-      localStorage.setItem(this.key, JSON.stringify(this.ops));
+      localStorage.setItem(this.key, JSON.stringify({ ops: this.ops, hidden: this.hidden }));
     } catch {}
   }
 
   load() {
     try {
-      const ops = JSON.parse(localStorage.getItem(this.key));
-      if (validOps(ops)) this.ops = ops;
+      const saved = JSON.parse(localStorage.getItem(this.key));
+      const ops = Array.isArray(saved) ? saved : saved?.ops; // レイヤーを付ける前の保存は線だけの並び
+      if (!validOps(ops)) return;
+      this.ops = ops;
+      this.hidden = (saved.hidden || []).filter((l) => Number.isInteger(l) && l >= 0 && l < LAYERS);
     } catch {}
   }
 }

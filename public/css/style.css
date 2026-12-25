@@ -50,6 +50,17 @@ dialog h2 { margin: 0 0 12px; font-size: 22px; }
 dialog canvas { width: 100%; aspect-ratio: 1; display: block; background: #fff; border-radius: 6px; }
 dialog p { font-size: 13px; line-height: 1.7; }
 
+#undo, #redo { flex: 0 0 56px; font-size: 20px; }
+
+/* レイヤー */
+#layer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#layer-list li { display: flex; gap: 6px; align-items: center; }
+#layer-list .tool { flex: 0 0 62px; }
+.layer-pick { flex: 1; display: flex; align-items: center; gap: 10px; padding: 5px; border: 2px solid transparent; border-radius: 12px; background: none; font-size: 14px; font-weight: 700; text-align: left; }
+.layer-pick canvas { width: 60px; border: 1px solid #e6dbb4; }
+.layer-pick[aria-pressed="true"] { border-color: var(--ink); background: #fff; }
+.is-hidden .layer-pick { opacity: .4; }
+
 /* もっと色 */
 #more { background: conic-gradient(#e5383b, #ffd021, #8fce3f, #62c6f2, #2b62d9, #8a4fd0, #ff8fb4, #e5383b); }
 #more.is-custom { background: radial-gradient(circle, var(--c) 0 52%, #fff 53% 60%, transparent 61%), conic-gradient(#e5383b, #ffd021, #8fce3f, #62c6f2, #2b62d9, #8a4fd0, #ff8fb4, #e5383b); }
@@ -60,7 +71,6 @@ dialog h3 { margin: 0 0 6px; font-size: 13px; }
 .make { flex: 2; display: grid; place-items: center; position: relative; cursor: pointer; }
 .make input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .make:focus-within { outline: 3px solid #2b62d9; outline-offset: 2px; }
-#palette form { flex: 1; display: flex; }
 
 /* 背の低いスマホ：道具箱をつめて、紙を大きく */
 @media (max-width: 760px) and (max-height: 700px) {
