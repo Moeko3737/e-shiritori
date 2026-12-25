@@ -1,0 +1,91 @@
+// 画面の切りかえと、最初の読みこみ
+import { $, api, ask, toast } from "./util.js";
+import { loadChain, renderDone, renderHome, renderNew, renderOpen, stopReveal } from "./views.js";
+import { begin, closeDraw, currentTask, openDraw, setSession } from "./draw.js";
+
+let me = null;
+
+function show(view) {
+  for (const v of ["home", "chain", "draw"]) $(`#${v}`).hidden = v !== view;
+  document.body.classList.toggle("drawing", view === "draw");
+}
+
+async function refreshHome() {
+  const home = await api("GET", "home");
+  if (home.error) {
+    toast(home.error);
+    return null;
+  }
+  me = home.me;
+  setSession(home);
+  $("#account").textContent = me ? me.name || "ななしさん" : "ログイン";
+  return home;
+}
+
+async function route() {
+  stopReveal();
+  closeDraw();
+  const [, view, id] = location.hash.split("/");
+  if (view === "draw") {
+    if (!currentTask()) return void (location.hash = "#/");
+    show("draw");
+    return openDraw();
+  }
+  if (view === "new") {
+    show("chain");
+    renderNew(() => begin(null));
+    return scrollTo(0, 0);
+  }
+  if (view === "c" && id) {
+    const c = await loadChain(id, true);
+    if (c.error) {
+      toast(c.error);
+      return void (location.hash = "#/");
+    }
+    show("chain");
+    if (c.done) {
+      renderDone(c, me, route);
+      if (me) api("POST", `notice/${id}`);
+    } else renderOpen(c, me, () => begin(c.id), route);
+    return scrollTo(0, 0);
+  }
+  show("home");
+  const home = await refreshHome();
+  if (home) renderHome(home, currentTask(), () => (location.hash = "#/draw"));
+}
+
+// ---------- アカウント ----------
+$("#account").onclick = () => {
+  if (!me) return void (location.href = "/api/auth/google/start");
+  $("#me-name").textContent = me.name || "ななしさん";
+  $("#me-id").textContent = me.id;
+  $("#me").showModal();
+};
+$("#logout").onclick = async () => {
+  await api("POST", "logout");
+  location.href = "/";
+};
+$("#delete-me").onclick = async () => {
+  if ((await ask("アカウントを消す？ 描いた絵もすべて消えて、元には戻せないよ。", "消す", "やめる")) !== 0) return;
+  const r = await api("DELETE", "me");
+  if (r.error) return toast(r.error);
+  location.href = "/";
+};
+
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+
+// ---------- はじまり ----------
+// アプリの中のブラウザでは Google ログインが使えないことがある
+$("#in-app").hidden = !/Line\/|FBAN|FBAV|Instagram|Twitter|Slack/i.test(navigator.userAgent);
+
+const why = new URLSearchParams(location.search).get("auth");
+if (why) {
+  history.replaceState(null, "", `/${location.hash}`);
+  toast({ cancel: "ログインをやめたよ", banned: "このアカウントは利用できません", off: "ログインの準備がまだできていないよ" }[why] || "ログインがうまくいかなかったよ。もう一度試してね");
+}
+await refreshHome();
+if (currentTask()?.posting) history.replaceState(null, "", "#/draw"); // 投稿のとちゅうでログインしに行っていた人
+addEventListener("hashchange", route);
+route();
+// ほかの人が続きを描いているかもしれないので、戻ってきたら読み直す
+document.addEventListener("visibilitychange", () => !document.hidden && !$("#home").hidden && route());

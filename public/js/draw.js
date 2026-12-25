@@ -1,219 +1,202 @@
-import { Pad } from "./pad.js";
-import { Picture } from "./picture.js";
-import { COLORS, WIDTHS, LAYERS, hasInk } from "./strokes.js";
+// 描く画面：時間、前の絵、投稿
+import { $, h, api, ask, memo, toast } from "./util.js";
+import { pad } from "./tools.js";
+import { Picture, replay } from "./picture.js";
+import { hasInk } from "./strokes.js";
 import { nextHint } from "./hints.js";
-import { MORE, recentColors, rememberColor } from "./palette.js";
+import { GOAL, checkWords, lastKana, toHira } from "./word.js";
+import { loadChain, picture } from "./views.js";
 
-const $ = (s) => document.querySelector(s);
-const pad = new Pad($("#pad"), { key: "es-draft", onChange: refresh });
+// いま取り組んでいる1枚。{ chain, last, pos, until, canExtend, guess, answer, name, posting }
+// ログインで画面が切りかわっても続けられるように、端末に残しておく
+let task = memo.get("es-task");
+let pics = [];
+let session = { me: null, loginReady: false };
+let clock = 0;
 
-// ---------- 色・太さ ----------
-function setColor(hex) {
-  pad.color = hex;
-  if (pad.tool === "eraser") pad.tool = "pen";
-  refresh();
+export const currentTask = () => task;
+export const setSession = (s) => (session = s);
+
+function setTask(t) {
+  task = t;
+  memo.set("es-task", t);
 }
-COLORS.forEach((c) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "color";
-  b.style.setProperty("--c", c.hex);
-  b.setAttribute("aria-label", c.name);
-  b.title = c.name;
-  b.onclick = () => setColor(c.hex);
-  $("#colors").append(b);
-});
+const patch = (p) => setTask({ ...task, ...p });
 
-// もっと色：色見本・最近使った色・自分で作る
-const more = document.createElement("button");
-more.type = "button";
-more.id = "more";
-more.className = "color";
-more.setAttribute("aria-label", "もっと色を選ぶ");
-more.title = "もっと色";
-$("#colors").append(more);
+// 描き始める。chain がなければ新しい列
+export async function begin(chain) {
+  if (task && (task.chain || null) === (chain || null) && !chain) return void (location.hash = "#/draw");
+  let c = null;
+  if (chain) {
+    const r = await api("POST", `chain/${chain}/reserve`);
+    if (r.error) return void toast(r.error);
+    c = await loadChain(chain, true);
+    if (c.error) return void toast(c.error);
+  }
+  const same = task && task.chain === chain;
+  if (!same) {
+    if (hasInk(pad.strokes()) && (await ask("描きかけの絵が残っているよ。どうする？", "まっさらな紙で始める", "この絵を使う")) === 0) pad.fresh();
+    if (task?.chain) api("POST", `chain/${task.chain}/release`);
+    setTask({ chain: chain || null, name: task?.name ?? session.me?.name ?? "", guess: "", answer: "" });
+  }
+  patch({ pos: c ? c.pics.at(-1).pos + 1 : 1, last: c?.pics.at(-1).id, until: c?.until || null, canExtend: c?.canExtend || false });
+  location.hash = "#/draw";
+}
 
-function swatch(hex) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "swatch";
-  b.style.setProperty("--c", hex);
-  b.setAttribute("aria-label", hex);
-  b.setAttribute("aria-pressed", String(pad.color === hex));
-  b.onclick = () => pickMore(hex);
-  return b;
+export async function openDraw() {
+  if (!task) return void (location.hash = "#/");
+  pics = [];
+  $("#strip").replaceChildren();
+  $("#hint").hidden = task.pos > 1;
+  tick();
+  clearInterval(clock);
+  clock = setInterval(tick, 1000);
+  if (task.chain) {
+    const c = await loadChain(task.chain);
+    if (c.error) toast(c.error);
+    else {
+      pics = c.pics.filter((p) => p.pos < task.pos);
+      $("#strip").replaceChildren(...pics.map((p, i) => h("button", { type: "button", "aria-label": `${p.pos}枚目の絵を大きく見る`, onclick: () => look(i) }, picture(p, 120))));
+      $("#strip").scrollLeft = 9999;
+    }
+  }
+  if (task.posting) {
+    patch({ posting: false });
+    openPost();
+  }
 }
-function pickMore(hex) {
-  rememberColor(hex);
-  setColor(hex);
-  $("#palette").close();
+
+export function closeDraw() {
+  clearInterval(clock);
+  for (const d of ["#post", "#look"]) if ($(d).open) $(d).close();
 }
-more.onclick = () => {
-  const recent = recentColors();
-  $("#recent-wrap").hidden = !recent.length;
-  $("#recent").replaceChildren(...recent.map(swatch));
-  $("#swatches").replaceChildren(...MORE.map(swatch));
-  $("#custom").value = pad.color;
-  $("#palette").showModal();
+
+// ---------- 残り時間 ----------
+function tick() {
+  const el = $("#time");
+  el.hidden = !task?.until;
+  if (el.hidden) return;
+  const left = Math.ceil((task.until - Date.now()) / 1000);
+  const add = task.canExtend && left > 0 && left <= 180;
+  el.disabled = !add;
+  el.classList.toggle("hurry", left <= 180);
+  el.textContent = left > 0 ? `${add ? "＋5分　" : ""}${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "時間切れ";
+  el.setAttribute("aria-label", add ? "5分のばす" : "残り時間");
+  el.title = left > 0 ? "" : "ほかの人が描き始めていなければ、まだ投稿できるよ";
+}
+$("#time").onclick = async () => {
+  const r = await api("POST", `chain/${task.chain}/extend`);
+  if (r.error) return toast(r.error);
+  patch({ until: r.until, canExtend: false });
+  tick();
+  toast("5分のばしたよ");
 };
-$("#custom").onchange = (e) => pickMore(e.target.value.toLowerCase());
-$("#palette").onclick = (e) => e.target === $("#palette") && $("#palette").close(); // 外側を押したら閉じる
-WIDTHS.forEach((w, i) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "width";
-  b.style.setProperty("--d", `${[5, 10, 17, 26][i]}px`);
-  b.setAttribute("aria-label", ["ほそい", "ふつう", "ふとい", "とてもふとい"][i]);
-  b.onclick = () => {
-    pad.width = w;
-    if (pad.tool === "fill") pad.tool = "pen";
-    refresh();
-  };
-  $("#widths").append(b);
-});
 
-for (const tool of ["eraser", "fill"])
-  $(`#${tool}`).onclick = () => {
-    pad.tool = pad.tool === tool ? "pen" : tool;
-    refresh();
-  };
-$("#undo").onclick = () => pad.undo();
-$("#redo").onclick = () => pad.redo();
-$("#clear").onclick = () => pad.clear();
-window.addEventListener("keydown", (e) => {
-  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || document.querySelector("dialog[open]")) return;
-  e.preventDefault();
-  e.shiftKey ? pad.redo() : pad.undo();
-});
-
-function refresh() {
-  const ink = hasInk(pad.strokes());
-  $("#layer").textContent = `レイヤー${pad.layer + 1}`;
-  const at = COLORS.findIndex((c) => c.hex === pad.color);
-  [...$("#colors").children].forEach((b, i) => b.setAttribute("aria-pressed", String(pad.tool !== "eraser" && (at < 0 ? COLORS.length : at) === i)));
-  more.classList.toggle("is-custom", at < 0);
-  if (at < 0) more.style.setProperty("--c", pad.color);
-  [...$("#widths").children].forEach((b, i) => b.setAttribute("aria-pressed", String(pad.tool !== "fill" && pad.width === WIDTHS[i])));
-  $("#widths").style.setProperty("--ink", pad.tool === "eraser" ? "#c3c9d8" : pad.color);
-  for (const tool of ["eraser", "fill"]) $(`#${tool}`).setAttribute("aria-pressed", String(pad.tool === tool));
-  $("#undo").disabled = !pad.ops.length;
-  $("#redo").disabled = !pad.redoOps.length;
-  $("#clear").disabled = pad.isEmpty();
-  $("#finish").disabled = !ink;
+// ---------- 前の絵を大きく見る ----------
+function look(i) {
+  const p = pics[i];
+  $("#look-body").replaceChildren(picture(p, 1000));
+  $("#look-title").textContent = `${p.pos}枚目${i === pics.length - 1 ? "（この続きを描く）" : ""}`;
+  $("#look-prev").disabled = i === 0;
+  $("#look-next").disabled = i === pics.length - 1;
+  $("#look-prev").onclick = () => look(i - 1);
+  $("#look-next").onclick = () => look(i + 1);
+  if (!$("#look").open) $("#look").showModal();
 }
 
-for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
-
-// ---------- お題のヒント ----------
+// ---------- お題のヒント・やめる ----------
 let hint = null;
 $("#hint").onclick = () => {
   hint = nextHint(hint);
   $("#hint").textContent = `💡 ${hint}`;
   $("#hint").title = "押すと別のお題になります";
 };
-
-// ---------- レイヤー ----------
-function renderLayers() {
-  const rows = pad.picture.order.toReversed().map((l, row) => {
-    const li = document.createElement("li");
-    const move = document.createElement("div");
-    move.className = "layer-move";
-    for (const [mark, name, step, end] of [["▲", "手前へ", 1, 0], ["▼", "奥へ", -1, LAYERS - 1]]) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = mark;
-      b.setAttribute("aria-label", `レイヤー${l + 1}を${name}`);
-      b.disabled = row === end;
-      b.onclick = () => {
-        pad.moveLayer(l, step);
-        renderLayers();
-      };
-      move.append(b);
-    }
-    const hidden = pad.hidden.includes(l);
-    li.classList.toggle("is-hidden", hidden);
-    const pick = document.createElement("button");
-    pick.type = "button";
-    pick.className = "layer-pick";
-    pick.setAttribute("aria-pressed", String(pad.layer === l));
-    const thumb = document.createElement("canvas");
-    thumb.width = thumb.height = 128;
-    pad.picture.thumb(l, thumb);
-    pick.append(thumb, `レイヤー${l + 1}`);
-    pick.onclick = () => {
-      pad.layer = l;
-      pad.setHidden(l, false);
-      refresh();
-      $("#layers").close();
-    };
-    const eye = document.createElement("button");
-    eye.type = "button";
-    eye.className = "tool";
-    eye.textContent = hidden ? "見せる" : "かくす";
-    eye.setAttribute("aria-label", `レイヤー${l + 1}を${eye.textContent}`);
-    eye.onclick = () => {
-      pad.setHidden(l, !hidden);
-      renderLayers();
-    };
-    const wipe = document.createElement("button");
-    wipe.type = "button";
-    wipe.className = "tool";
-    wipe.textContent = "消す";
-    wipe.setAttribute("aria-label", `レイヤー${l + 1}の絵を消す`);
-    wipe.disabled = pad.isEmpty(l);
-    wipe.onclick = () => {
-      pad.clear(l);
-      renderLayers();
-    };
-    li.append(move, pick, eye, wipe);
-    return li;
-  });
-  $("#layer-list").replaceChildren(...rows);
-}
-$("#layer").onclick = () => {
-  renderLayers();
-  $("#layers").showModal();
+$("#quit").onclick = async () => {
+  if (hasInk(pad.strokes()) && (await ask("描くのをやめる？ 絵は、次に描くときに使えるよ。", "やめる", "つづける")) !== 0) return;
+  if (task?.chain) await api("POST", `chain/${task.chain}/release`);
+  setTask(null);
+  location.hash = "#/";
 };
-$("#layers").onclick = (e) => e.target === $("#layers") && $("#layers").close();
 
-// ---------- 描き終わり：描いた過程を早送りで見る ----------
+// ---------- 投稿 ----------
 const view = new Picture($("#replay"));
-let raf = 0;
-
-function replay() {
-  cancelAnimationFrame(raf);
-  const strokes = pad.strokes();
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    view.reset(strokes);
-    return view.show();
-  }
-  const total = strokes.reduce((n, s) => n + s.p.length / 2, 0);
-  const ms = Math.min(4000, 800 + total * 6);
-  const start = performance.now();
-  let at = 0; // 描き終わった線の数
-  let done = 0; // 描き終わった点の数
-  view.reset([]);
-  const step = (now) => {
-    const goal = Math.ceil(Math.max(0, Math.min(1, (now - start) / ms)) * total);
-    while (at < strokes.length && done < goal) {
-      const n = strokes[at].p.length / 2;
-      view.add(strokes[at], goal - done);
-      if (done + n > goal) break;
-      done += n;
-      at++;
-    }
-    view.show();
-    if (now - start < ms) return void (raf = requestAnimationFrame(step));
-    view.reset(strokes); // 最後にきれいに描き直す
-    view.show();
-  };
-  raf = requestAnimationFrame(step);
-}
-$("#finish").onclick = () => {
-  $("#done").showModal();
-  replay();
+let stop = () => {};
+const play = () => {
+  stop();
+  stop = replay(view, pad.strokes());
 };
-$("#again").onclick = replay;
-$("#done").onclose = () => cancelAnimationFrame(raf);
+$("#again").onclick = play;
+$("#finish").onclick = openPost;
+$("#post").onclose = () => stop();
 
-refresh();
+function openPost() {
+  const more = task.pos > 1;
+  $("#guess-row").hidden = !more;
+  $("#guess-pic").replaceChildren(...(more && pics.length ? [picture(pics.at(-1), 240)] : []));
+  $("#guess").value = task.guess;
+  $("#answer").value = task.answer;
+  $("#name").value = task.name;
+  $("#post-lost").hidden = true;
+  $("#send").hidden = false;
+  $("#login-note").hidden = Boolean(session.me);
+  $("#send").textContent = session.me ? "投稿する" : "ログインして投稿";
+  showError("");
+  words();
+  if (!$("#post").open) $("#post").showModal();
+  play();
+}
+
+const showError = (t) => ($("#post-error").textContent = t);
+function words() {
+  patch({ guess: $("#guess").value, answer: $("#answer").value, name: $("#name").value });
+  const g = toHira(task.guess);
+  $("#answer-tip").textContent = [
+    task.pos > 1 && /^[ぁ-ゖ]/.test(g) ? `「${lastKana(g)}」から始まる言葉` : "",
+    task.pos === GOAL ? "8人目だけ「ん」で終わってもOK！" : "「ん」で終わらない言葉",
+  ].filter(Boolean).join("。");
+}
+for (const id of ["#guess", "#answer", "#name"]) $(id).oninput = words;
+
+$("#post-form").onsubmit = async (e) => {
+  e.preventDefault();
+  words();
+  const guess = toHira(task.guess);
+  const answer = toHira(task.answer);
+  const bad = checkWords({ pos: task.pos, guess, answer });
+  if (bad) return showError(bad);
+  showError("");
+  if (!session.me) {
+    if (!session.loginReady) return showError("ログインの準備がまだできていないよ。もう少し待ってね");
+    patch({ posting: true }); // 戻ってきたら、この画面から続ける
+    location.href = "/api/auth/google/start";
+    return;
+  }
+  $("#send").disabled = true;
+  const r = await api("POST", "post", { chain: task.chain, last: task.last, strokes: pad.strokes(), guess, answer, name: task.name });
+  $("#send").disabled = false;
+  if (r.error) {
+    showError(r.error);
+    if (r.status === 401) {
+      session.me = null;
+      openPost();
+    }
+    $("#post-lost").hidden = !r.lost;
+    $("#send").hidden = Boolean(r.lost);
+    return;
+  }
+  const first = task.pos === 1;
+  setTask(null);
+  pad.fresh();
+  $("#post").close();
+  if (r.done) return void (location.hash = `#/c/${r.chain}`);
+  location.hash = "#/";
+  toast(first ? "新しい列が始まったよ！ だれかがつないでくれるのを待とう" : `つながった！ いま${r.pos}/${GOAL}枚。完成したら、ここでお知らせするね`);
+};
+
+// 先を越されたとき：この絵を1枚目にして新しい列にする
+$("#post-lost").onclick = () => {
+  patch({ chain: null, last: null, pos: 1, until: null, canExtend: false, guess: "" });
+  pics = [];
+  openDraw();
+  openPost();
+};

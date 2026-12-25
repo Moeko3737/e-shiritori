@@ -2,18 +2,18 @@
 import { SIZE, LAYERS, PAPER, drawStroke, layerOf } from "./strokes.js";
 import { floodFill } from "./fill.js";
 
-const SCALE = 2; // 絵は 600 四方の座標で持ち、画面には 1200 四方で描く（高精細の画面でもぼやけない）
+export const PX = SIZE * 2; // 絵は 600 四方の座標で持ち、画面には 1200 四方で描く（高精細の画面でもぼやけない）
 
 export class Picture {
-  constructor(canvas) {
+  constructor(canvas, px = PX) {
     this.order = Array.from({ length: LAYERS }, (_, i) => i); // 下から順のレイヤー番号
     this.ctx = canvas.getContext("2d");
-    canvas.width = canvas.height = SIZE * SCALE;
+    canvas.width = canvas.height = px;
     this.layers = Array.from({ length: LAYERS }, () => {
       const c = document.createElement("canvas");
-      c.width = c.height = SIZE * SCALE;
+      c.width = c.height = px;
       const ctx = c.getContext("2d");
-      ctx.scale(SCALE, SCALE);
+      ctx.scale(px / SIZE, px / SIZE);
       return ctx;
     });
   }
@@ -65,4 +65,44 @@ export class Picture {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(this.layers[layer].canvas, 0, 0, canvas.width, canvas.height);
   }
+}
+
+// 見るだけの絵。大きさに合わせて描いたら、下書き用のキャンバスはすぐ手放す
+export function drawPicture(canvas, strokes, px) {
+  const pic = new Picture(canvas, px);
+  pic.reset(strokes);
+  pic.show();
+  for (const l of pic.layers) l.canvas.width = 0;
+}
+
+// 描いた過程を早送りで見せる。止める関数を返す
+export function replay(pic, strokes) {
+  let raf = 0;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    pic.reset(strokes);
+    pic.show();
+    return () => {};
+  }
+  const total = strokes.reduce((n, s) => n + s.p.length / 2, 0);
+  const ms = Math.min(4000, 800 + total * 6);
+  const start = performance.now();
+  let at = 0; // 描き終わった線の数
+  let done = 0; // 描き終わった点の数
+  pic.reset([]);
+  const step = (now) => {
+    const goal = Math.ceil(Math.max(0, Math.min(1, (now - start) / ms)) * total);
+    while (at < strokes.length && done < goal) {
+      const n = strokes[at].p.length / 2;
+      pic.add(strokes[at], goal - done);
+      if (done + n > goal) break;
+      done += n;
+      at++;
+    }
+    pic.show();
+    if (now - start < ms) return void (raf = requestAnimationFrame(step));
+    pic.reset(strokes); // 最後にきれいに描き直す
+    pic.show();
+  };
+  raf = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(raf);
 }

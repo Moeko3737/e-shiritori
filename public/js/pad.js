@@ -107,6 +107,17 @@ export class Pad {
     this.changed();
   }
 
+  // まっさらな紙に取りかえる（「もどす」でも戻らない）
+  fresh() {
+    this.ops = [];
+    this.redoOps = [];
+    this.hidden = [];
+    this.layer = 0;
+    this.picture.order = this.picture.order.toSorted();
+    this.redraw();
+    this.changed();
+  }
+
   isEmpty(layer) {
     return !finalStrokes(this.ops).some((s) => layer === undefined || layerOf(s) === layer);
   }

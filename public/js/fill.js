@@ -46,7 +46,20 @@ export function validRuns(str) {
   return decodeRuns(str).reduce((a, b) => a + b, 0) <= TOTAL;
 }
 
+// 等倍の紙に塗ってから、まとめて拡大・縮小する（1行ずつ縮小すると、うすい縞が出るため）
+let sheet = null;
 export function paintRuns(ctx, str) {
+  if (!str) return;
+  sheet ||= Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE }).getContext("2d");
+  sheet.clearRect(0, 0, SIZE, SIZE);
+  sheet.fillStyle = ctx.fillStyle;
+  fillRuns(sheet, str);
+  ctx.imageSmoothingEnabled = !Number.isInteger(ctx.canvas.width / SIZE);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(sheet.canvas, 0, 0, SIZE, SIZE);
+}
+
+function fillRuns(ctx, str) {
   let at = 0;
   decodeRuns(str).forEach((n, i) => {
     const end = at + n;

@@ -1,6 +1,21 @@
 name = "e-shiritori"
+main = "src/index.js"
 compatibility_date = "2025-09-01"
 
 # public/ の中身（画面のファイル）をそのまま配信する
 [assets]
 directory = "./public"
+
+[[durable_objects.bindings]]
+name = "GAME"
+class_name = "Game"
+
+# 無料プランでは SQLite 型の Durable Object を使う
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Game"]
+
+# 秘密の値はここに書かず、次のコマンドで登録する（README 参照）
+#   npx wrangler secret put GOOGLE_CLIENT_ID
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+#   npx wrangler secret put ADMIN_IDS     （管理人のユーザーID。複数ならカンマ区切り）
