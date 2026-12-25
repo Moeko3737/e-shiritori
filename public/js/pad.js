@@ -11,7 +11,7 @@ export class Pad {
     this.redoOps = [];
     this.color = COLORS[0].hex;
     this.width = 9;
-    this.erasing = false;
+    this.tool = "pen"; // pen / eraser / fill
     this.layer = 0;
     this.hidden = []; // かくしているレイヤー
     this.current = null;
@@ -41,13 +41,14 @@ export class Pad {
     // ペンを使っているときは、画面についた手のひらで描かない
     else if (e.pointerType === "touch" && Date.now() - this.penAt < 3000) return;
     e.preventDefault();
+    this.setHidden(this.layer, false); // かくしたまま描いて「描けない」とならないように
+    if (this.tool === "fill") return this.fill(...this.pos(e));
     this.pointer = e.pointerId;
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {}
-    this.current = { c: this.erasing ? ERASER : this.color, w: this.width, l: this.layer, p: [] };
+    this.current = { c: this.tool === "eraser" ? ERASER : this.color, w: this.width, l: this.layer, p: [] };
     addPoint(this.current, ...this.pos(e));
-    this.setHidden(this.layer, false); // かくしたまま描いて「描けない」とならないように
     this.picture.add(this.current);
     this.picture.show(this.hidden);
   }
@@ -71,6 +72,15 @@ export class Pad {
     this.current = null;
     this.redoOps = [];
     this.redraw(this.layer); // 重ね描きのふちをきれいにする
+    this.changed();
+  }
+
+  fill(px, py) {
+    const [x, y] = [px, py].map((n) => Math.max(0, Math.min(SIZE - 1, Math.floor(n))));
+    this.ops.push({ c: this.color, l: this.layer, p: [x, y], ...this.picture.fill(this.layer, x, y, this.hidden) });
+    this.redoOps = [];
+    this.picture.add(this.ops.at(-1));
+    this.picture.show(this.hidden);
     this.changed();
   }
 

@@ -1,7 +1,10 @@
 // 絵のデータ。画像ではなく「線の集まり」として持つ（軽い・どの大きさでもきれい・あとから描く過程を再生できる）。
 //   線 = { c: 色 "#rrggbb"（消しゴムは ""）, w: 太さ, l: レイヤー 0〜2, p: [x, y, x, y, ...] }   座標は 0〜SIZE の整数
 
-export const SIZE = 600;
+import { SIZE } from "./size.js";
+import { paintRuns, validRuns } from "./fill.js";
+
+export { SIZE };
 export const PAPER = "#ffffff";
 // いつも出ている色
 export const COLORS = [
@@ -37,8 +40,17 @@ export function addPoint(stroke, x, y, min = 2) {
   return true;
 }
 
+function drawFill(ctx, s) {
+  ctx.fillStyle = s.c;
+  ctx.globalCompositeOperation = "destination-over";
+  paintRuns(ctx, s.u);
+  ctx.globalCompositeOperation = "source-over";
+  paintRuns(ctx, s.o);
+}
+
 // 点と点の中間を曲線でつないで、なめらかに描く
 export function drawStroke(ctx, s, points = Infinity) {
+  if (s.u !== undefined) return drawFill(ctx, s);
   const p = s.p;
   const n = Math.min(p.length / 2, points);
   if (n < 1) return;
@@ -91,8 +103,9 @@ export function validOps(ops) {
         o &&
         (o.l === undefined || (Number.isInteger(o.l) && o.l >= 0 && o.l < LAYERS)) &&
         (o.clear === true ||
-          ((o.c === ERASER || HEX.test(o.c)) &&
-            WIDTHS.includes(o.w) &&
+          ((o.u === undefined
+            ? (o.c === ERASER || HEX.test(o.c)) && WIDTHS.includes(o.w)
+            : HEX.test(o.c) && validRuns(o.u) && validRuns(o.o)) &&
             Array.isArray(o.p) &&
             o.p.length >= 2 &&
             o.p.length % 2 === 0 &&

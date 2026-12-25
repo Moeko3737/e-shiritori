@@ -1,5 +1,6 @@
 // レイヤーを重ねて1枚の絵にして見せる。レイヤーごとに見えないキャンバスを持つ
 import { SIZE, LAYERS, PAPER, drawStroke, layerOf } from "./strokes.js";
+import { floodFill } from "./fill.js";
 
 const SCALE = 2; // 絵は 600 四方の座標で持ち、画面には 1200 四方で描く（高精細の画面でもぼやけない）
 
@@ -37,6 +38,22 @@ export class Picture {
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     this.layers.forEach((l, i) => !hidden.includes(i) && ctx.drawImage(l.canvas, 0, 0));
+  }
+
+  // (x, y) から塗りつぶす範囲を、見えている絵をもとに決める
+  fill(layer, x, y, hidden) {
+    const c = document.createElement("canvas");
+    c.width = c.height = SIZE;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    const read = (layers, paper) => {
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      ctx.fillStyle = PAPER;
+      if (paper) ctx.fillRect(0, 0, SIZE, SIZE);
+      for (const l of layers) if (!hidden.includes(l)) ctx.drawImage(this.layers[l].canvas, 0, 0, SIZE, SIZE);
+      return ctx.getImageData(0, 0, SIZE, SIZE).data;
+    };
+    const all = this.layers.map((_, i) => i);
+    return floodFill(read(all, true), read([layer]), read(all.slice(0, layer), true), x, y);
   }
 
   // レイヤー1枚だけの小さな見本

@@ -40,7 +40,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-item
 .width::before { content: ""; width: var(--d); height: var(--d); border-radius: 50%; background: var(--ink); }
 .width[aria-pressed="true"] { border-color: #22263a; background: #fff; }
 .tool { flex: 1; height: 44px; border: 2px solid #e6dbb4; border-radius: 12px; background: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; padding: 0 8px; }
-.row #eraser { flex: 0 0 92px; }
+.row #eraser, .row #fill { flex: none; padding: 0 7px; }
 .tool[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .go { flex: 1.4; height: 50px; border: none; border-radius: 14px; background: var(--ink); color: #fff; font-size: 17px; font-weight: 800; }
 
@@ -90,5 +90,6 @@ dialog h3 { margin: 0 0 6px; font-size: 13px; }
   #colors { grid-template-columns: repeat(5, 1fr); gap: 10px; }
   .color { width: 40px; height: 40px; }
   .tools .row { flex-wrap: wrap; }
-  .row #eraser { flex: 1 0 100%; }
+  #widths { flex: 1 0 100%; }
+  .row #eraser, .row #fill { flex: 1; }
 }

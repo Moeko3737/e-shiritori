@@ -10,7 +10,7 @@ const pad = new Pad($("#pad"), { key: "es-draft", onChange: refresh });
 // ---------- 色・太さ ----------
 function setColor(hex) {
   pad.color = hex;
-  pad.erasing = false;
+  if (pad.tool === "eraser") pad.tool = "pen";
   refresh();
 }
 COLORS.forEach((c) => {
@@ -66,15 +66,17 @@ WIDTHS.forEach((w, i) => {
   b.setAttribute("aria-label", ["ほそい", "ふつう", "ふとい", "とてもふとい"][i]);
   b.onclick = () => {
     pad.width = w;
+    if (pad.tool === "fill") pad.tool = "pen";
     refresh();
   };
   $("#widths").append(b);
 });
 
-$("#eraser").onclick = () => {
-  pad.erasing = !pad.erasing;
-  refresh();
-};
+for (const tool of ["eraser", "fill"])
+  $(`#${tool}`).onclick = () => {
+    pad.tool = pad.tool === tool ? "pen" : tool;
+    refresh();
+  };
 $("#undo").onclick = () => pad.undo();
 $("#redo").onclick = () => pad.redo();
 $("#clear").onclick = () => pad.clear();
@@ -88,12 +90,12 @@ function refresh() {
   const ink = hasInk(pad.strokes());
   $("#layer").textContent = `レイヤー${pad.layer + 1}`;
   const at = COLORS.findIndex((c) => c.hex === pad.color);
-  [...$("#colors").children].forEach((b, i) => b.setAttribute("aria-pressed", String(!pad.erasing && (at < 0 ? COLORS.length : at) === i)));
+  [...$("#colors").children].forEach((b, i) => b.setAttribute("aria-pressed", String(pad.tool !== "eraser" && (at < 0 ? COLORS.length : at) === i)));
   more.classList.toggle("is-custom", at < 0);
   if (at < 0) more.style.setProperty("--c", pad.color);
-  [...$("#widths").children].forEach((b, i) => b.setAttribute("aria-pressed", String(pad.width === WIDTHS[i])));
-  $("#widths").style.setProperty("--ink", pad.erasing ? "#c3c9d8" : pad.color);
-  $("#eraser").setAttribute("aria-pressed", String(pad.erasing));
+  [...$("#widths").children].forEach((b, i) => b.setAttribute("aria-pressed", String(pad.tool !== "fill" && pad.width === WIDTHS[i])));
+  $("#widths").style.setProperty("--ink", pad.tool === "eraser" ? "#c3c9d8" : pad.color);
+  for (const tool of ["eraser", "fill"]) $(`#${tool}`).setAttribute("aria-pressed", String(pad.tool === tool));
   $("#undo").disabled = !pad.ops.length;
   $("#redo").disabled = !pad.redoOps.length;
   $("#clear").disabled = pad.isEmpty();
