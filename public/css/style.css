@@ -55,9 +55,11 @@ dialog p { font-size: 13px; line-height: 1.7; }
 /* レイヤー */
 #layer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 #layer-list li { display: flex; gap: 6px; align-items: center; }
-#layer-list .tool { flex: 0 0 62px; }
-.layer-pick { flex: 1; display: flex; align-items: center; gap: 10px; padding: 5px; border: 2px solid transparent; border-radius: 12px; background: none; font-size: 14px; font-weight: 700; text-align: left; }
-.layer-pick canvas { width: 60px; border: 1px solid #e6dbb4; }
+#layer-list .tool { flex: 0 0 56px; padding: 0; }
+.layer-move { flex: none; display: grid; gap: 4px; }
+.layer-move button { width: 36px; height: 34px; padding: 0; border: none; border-radius: 9px; background: #f3e8c0; font-size: 12px; }
+.layer-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 4px; border: 2px solid transparent; border-radius: 12px; background: none; font-size: 14px; font-weight: 700; text-align: left; }
+.layer-pick canvas { width: 52px; border: 1px solid #e6dbb4; }
 .layer-pick[aria-pressed="true"] { border-color: var(--ink); background: #fff; }
 .is-hidden .layer-pick { opacity: .4; }
 
@@ -92,4 +94,11 @@ dialog h3 { margin: 0 0 6px; font-size: 13px; }
   .tools .row { flex-wrap: wrap; }
   #widths { flex: 1 0 100%; }
   .row #eraser, .row #fill { flex: 1; }
+}
+/* 幅のせまいスマホ：レイヤーの名前が折り返さないように */
+@media (max-width: 380px) {
+  #layers { padding-inline: 14px; }
+  .layer-pick { font-size: 12px; white-space: nowrap; gap: 5px; }
+  .layer-pick canvas { width: 44px; }
+  #layer-list .tool { flex-basis: 50px; font-size: 13px; }
 }

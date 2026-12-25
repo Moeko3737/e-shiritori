@@ -114,8 +114,22 @@ $("#hint").onclick = () => {
 
 // ---------- レイヤー ----------
 function renderLayers() {
-  const rows = Array.from({ length: LAYERS }, (_, i) => LAYERS - 1 - i).map((l) => {
+  const rows = pad.picture.order.toReversed().map((l, row) => {
     const li = document.createElement("li");
+    const move = document.createElement("div");
+    move.className = "layer-move";
+    for (const [mark, name, step, end] of [["▲", "手前へ", 1, 0], ["▼", "奥へ", -1, LAYERS - 1]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = mark;
+      b.setAttribute("aria-label", `レイヤー${l + 1}を${name}`);
+      b.disabled = row === end;
+      b.onclick = () => {
+        pad.moveLayer(l, step);
+        renderLayers();
+      };
+      move.append(b);
+    }
     const hidden = pad.hidden.includes(l);
     li.classList.toggle("is-hidden", hidden);
     const pick = document.createElement("button");
@@ -151,7 +165,7 @@ function renderLayers() {
       pad.clear(l);
       renderLayers();
     };
-    li.append(pick, eye, wipe);
+    li.append(move, pick, eye, wipe);
     return li;
   });
   $("#layer-list").replaceChildren(...rows);

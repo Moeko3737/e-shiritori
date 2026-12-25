@@ -113,7 +113,20 @@ export class Pad {
 
   // 見えている絵（投稿されるのはこれ）
   strokes() {
-    return finalStrokes(this.ops, this.hidden);
+    const { order } = this.picture;
+    // レイヤー番号を「下から何枚目か」に付けかえて、並びの情報がなくても同じ絵になるように
+    return finalStrokes(this.ops, this.hidden).map((s) => ({ ...s, l: order.indexOf(layerOf(s)) }));
+  }
+
+  // 重なりの順番を1つ動かす（step: 1 = 手前へ、-1 = 奥へ）
+  moveLayer(layer, step) {
+    const { order } = this.picture;
+    const at = order.indexOf(layer);
+    const to = at + step;
+    if (to < 0 || to >= LAYERS) return;
+    [order[at], order[to]] = [order[to], order[at]];
+    this.picture.show(this.hidden);
+    this.changed();
   }
 
   setHidden(layer, hide) {
@@ -136,7 +149,7 @@ export class Pad {
   // 1本描くたびに端末へ保存。閉じても、ログインから戻ってきても消えない
   save() {
     try {
-      localStorage.setItem(this.key, JSON.stringify({ ops: this.ops, hidden: this.hidden }));
+      localStorage.setItem(this.key, JSON.stringify({ ops: this.ops, hidden: this.hidden, order: this.picture.order }));
     } catch {}
   }
 
@@ -146,6 +159,8 @@ export class Pad {
       const ops = Array.isArray(saved) ? saved : saved?.ops; // レイヤーを付ける前の保存は線だけの並び
       if (!validOps(ops)) return;
       this.ops = ops;
+      const order = saved.order;
+      if (Array.isArray(order) && order.length === LAYERS && this.picture.order.every((l) => order.includes(l))) this.picture.order = order;
       this.hidden = (saved.hidden || []).filter((l) => Number.isInteger(l) && l >= 0 && l < LAYERS);
     } catch {}
   }

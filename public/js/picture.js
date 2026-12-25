@@ -6,6 +6,7 @@ const SCALE = 2; // 絵は 600 四方の座標で持ち、画面には 1200 四�
 
 export class Picture {
   constructor(canvas) {
+    this.order = Array.from({ length: LAYERS }, (_, i) => i); // 下から順のレイヤー番号
     this.ctx = canvas.getContext("2d");
     canvas.width = canvas.height = SIZE * SCALE;
     this.layers = Array.from({ length: LAYERS }, () => {
@@ -37,7 +38,7 @@ export class Picture {
     const { ctx } = this;
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    this.layers.forEach((l, i) => !hidden.includes(i) && ctx.drawImage(l.canvas, 0, 0));
+    for (const l of this.order) if (!hidden.includes(l)) ctx.drawImage(this.layers[l].canvas, 0, 0);
   }
 
   // (x, y) から塗りつぶす範囲を、見えている絵をもとに決める
@@ -52,8 +53,8 @@ export class Picture {
       for (const l of layers) if (!hidden.includes(l)) ctx.drawImage(this.layers[l].canvas, 0, 0, SIZE, SIZE);
       return ctx.getImageData(0, 0, SIZE, SIZE).data;
     };
-    const all = this.layers.map((_, i) => i);
-    return floodFill(read(all, true), read([layer]), read(all.slice(0, layer), true), x, y);
+    const below = this.order.slice(0, this.order.indexOf(layer));
+    return floodFill(read(this.order, true), read([layer]), read(below, true), x, y);
   }
 
   // レイヤー1枚だけの小さな見本
