@@ -139,6 +139,8 @@ export async function handle(request, env) {
       return reply(await game.report(id, user));
     case "POST pic/*/ban":
       return admin ? reply(await game.ban(id, user.id)) : fail("管理人だけが使えます", 403);
+    case "DELETE chain/*":
+      return admin ? reply(await game.deleteChain(id)) : fail("管理人だけが使えます", 403);
     case "POST logout":
       await game.logout(token);
       return json({ ok: true }, 200, [cookie(SESSION_COOKIE, "", url, 0)]);

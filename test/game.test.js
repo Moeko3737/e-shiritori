@@ -261,3 +261,24 @@ test("名前：はじめてだけ聞かれ、あとから変えられる。匿�
   assert.deepEqual([(await me(b)).name, (await me(b)).isNew], ["びー", false]);
   assert.equal((await w.person()("PATCH", "/api/me", { name: "x" })).status, 401);
 });
+
+test("管理人は列ごと消せる。ほかの人は消せない", async () => {
+  const w = world();
+  const ps = await people(w, 4);
+  w.env.ADMIN_IDS = (await ps[0]("GET", "/api/home")).body.me.id;
+  const id = (await draw(ps[1], null, "りんご")).body.chain;
+  await draw(ps[2], id, "ごりら", "りんご");
+  await draw(ps[3], id, "らっぱ", "ごりら");
+  const other = (await draw(ps[2], null, "ねこ")).body.chain;
+  const pic = (await ps[0]("GET", `/api/chain/${id}`)).body.pics[0].id;
+  await ps[2]("POST", `/api/pic/${pic}/report`);
+  w.clock.t += RULES.stale + 1;
+  assert.deepEqual((await ps[1]("GET", "/api/home")).body.notices, [id]); // 完成ずみ
+  assert.equal((await ps[1]("DELETE", `/api/chain/${id}`)).status, 403);
+  assert.equal((await w.person()("DELETE", `/api/chain/${id}`)).status, 401);
+  assert.equal((await ps[0]("DELETE", `/api/chain/${id}`)).body.ok, true);
+  const h = (await ps[1]("GET", "/api/home")).body;
+  assert.deepEqual([h.gallery, h.notices, h.open.map((o) => o.id)], [[], [], [other]]);
+  assert.equal((await ps[0]("GET", `/api/chain/${id}`)).status, 404);
+  assert.deepEqual([w.store.first("SELECT COUNT(*) AS n FROM pics").n, w.store.first("SELECT COUNT(*) AS n FROM reports").n], [1, 0]);
+});

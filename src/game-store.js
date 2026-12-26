@@ -347,6 +347,16 @@ export class GameStore {
     return { ok: true };
   }
 
+  // 管理人：列を、絵・お知らせ・通報ごと消す（つなぎ中でも、完成したあとでも）
+  deleteChain(chainId) {
+    const id = String(chainId);
+    if (!this.first("SELECT 1 AS x FROM chains WHERE id = ?", id)) return { error: "この列は見つからなかったよ" };
+    this.sql.exec("DELETE FROM reports WHERE pic_id IN (SELECT id FROM pics WHERE chain_id = ?)", id);
+    for (const t of ["pics", "reserves", "notices"]) this.sql.exec(`DELETE FROM ${t} WHERE chain_id = ?`, id);
+    this.sql.exec("DELETE FROM chains WHERE id = ?", id);
+    return { ok: true };
+  }
+
   // 管理人：この絵を描いた人を止めて、その人の絵をすべて非表示にする
   ban(picId, adminId) {
     const u = this.first("SELECT u.id, u.google_sub FROM pics p JOIN users u ON u.id = p.user_id WHERE p.id = ?", String(picId));

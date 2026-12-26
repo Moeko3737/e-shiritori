@@ -113,6 +113,19 @@ function picMenu(p, me, reload) {
   return h("details", { class: "menu" }, h("summary", { "aria-label": `${p.pos}枚目の絵のメニュー` }, "⋯"), h("div", {}, items.map(([t, f]) => h("button", { type: "button", onclick: f }, t))));
 }
 
+// 管理人だけ：列ごと消す
+function deleteButton(c, me) {
+  if (!me?.admin) return null;
+  const run = async () => {
+    if ((await ask(`この列を、${c.count}枚の絵ごと消す？ 元には戻せないよ。`, "列ごと消す", "やめる")) !== 0) return;
+    const r = await api("DELETE", `chain/${c.id}`);
+    if (r.error) return toast(r.error);
+    location.hash = "#/";
+    toast("列を消しました");
+  };
+  return h("button", { type: "button", class: "quiet", onclick: run }, "管理人：この列を消す");
+}
+
 // ---------- つなぎ中の列 ----------
 export function renderOpen(c, me, start, reload) {
   const last = c.pics.at(-1);
@@ -128,7 +141,8 @@ export function renderOpen(c, me, start, reload) {
       : last.mine && !me?.admin
         ? h("p", { class: "wait" }, "あなたの絵の続きを待っているところ。だれかがつないでくれるのを楽しみにしてね")
         : startBox(start, c.until ? "つづきを描く" : "続きを描く（10分）"),
-    h("a", { class: "back", href: "#/" }, "ほかの列を見る")
+    h("a", { class: "back", href: "#/" }, "ほかの列を見る"),
+    deleteButton(c, me)
   );
 }
 
@@ -145,7 +159,7 @@ function startBox(start, label) {
   return h(
     "div",
     { class: "start-box" },
-    h("ul", {}, h("li", {}, "オリジナルの絵で遊んでね（アニメやゲームのキャラ、ロゴ、実在の人、文字はなしでお願いします）"), h("li", {}, "完成した列は、ギャラリーで公開されます。絵の著作権はあなたのもので、あとから非表示にもできます")),
+    h("ul", {}, h("li", {}, "オリジナルの絵で遊んでね（アニメやゲームのキャラ、ロゴ、実在の人、文字はなしでお願いします）"), h("li", {}, h("strong", {}, "描いている途中の様子も、早送りでみんなに見えます"), "（消しゴムで消した線もふくみます。「↩」で戻した線は残りません）"), h("li", {}, "完成した列は、ギャラリーで公開されます。絵の著作権はあなたのもので、あとから非表示にもできます")),
     h("button", { type: "button", class: "go", onclick: start }, label)
   );
 }
@@ -207,7 +221,7 @@ export function renderDone(c, me, reload) {
     h("a", { class: "go", href: "#/" }, "ほかの列も見る")
   );
   const again = h("button", { type: "button", class: "tool again" }, "▶ もう一度、最初から見る");
-  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end);
+  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end, deleteButton(c, me) || "");
 
   // はじめて見る列は1枚ずつ、2回目からは全部見せる
   const key = "es-seen";
