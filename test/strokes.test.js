@@ -1,3 +1,4 @@
+import { SHAPES, shapePoints } from "../public/js/shapes.js";
 import { encodeRuns, decodeRuns, validRuns, floodFill } from "../public/js/fill.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -79,4 +80,16 @@ test("塗りの形は文字にしても元に戻る。壊れた形は読まな�
   assert.equal(validRuns(encodeRuns(mask)), true);
   assert.equal(validRuns(""), true);
   for (const bad of [null, "!!", "g", "____f"]) assert.equal(validRuns(bad), false);
+});
+
+test("図形：どの向きに動かしても紙の中におさまり、ふつうの線として保存できる", () => {
+  for (const { id } of SHAPES)
+    for (const to of [[590, 500], [5, 20], [560, 10], [0, 600]])
+      for (const even of [true, false]) {
+        const p = shapePoints(id, 300, 200, ...to, even);
+        assert.equal(validOps([{ c: "#22263a", w: 9, l: 0, p }]), true);
+      }
+  assert.equal(shapePoints("circle", 10, 10, 12, 12), null); // 押しただけ
+  assert.deepEqual(shapePoints("rect", 100, 100, 300, 180, true), [100, 100, 300, 100, 300, 100, 300, 300, 300, 300, 100, 300, 100, 300, 100, 100]);
+  assert.deepEqual(shapePoints("line", 100, 100, 300, 110, true), [100, 100, 300, 100]);
 });

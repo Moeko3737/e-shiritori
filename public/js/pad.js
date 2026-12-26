@@ -1,6 +1,7 @@
 // 描く画面のキャンバス。指・ペン・マウスのどれでも描ける。
 import { SIZE, LAYERS, COLORS, ERASER, addPoint, finalStrokes, layerOf, validOps } from "./strokes.js";
 import { Picture } from "./picture.js";
+import { shapePoints } from "./shapes.js";
 
 export class Pad {
   constructor(canvas, { key, onChange }) {
@@ -11,7 +12,9 @@ export class Pad {
     this.redoOps = [];
     this.color = COLORS[0].hex;
     this.width = 9;
-    this.tool = "pen"; // pen / eraser / fill
+    this.tool = "pen"; // pen / eraser / fill / shape
+    this.shape = "circle";
+    this.from = null; // 図形を描き始めた場所
     this.layer = 0;
     this.hidden = []; // かくしているレイヤー
     this.current = null;
@@ -48,6 +51,8 @@ export class Pad {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {}
     this.current = { c: this.tool === "eraser" ? ERASER : this.color, w: this.width, l: this.layer, p: [] };
+    this.from = this.tool === "shape" ? this.pos(e) : null;
+    if (this.from) return;
     addPoint(this.current, ...this.pos(e));
     this.picture.add(this.current);
     this.picture.show(this.hidden);
@@ -56,6 +61,12 @@ export class Pad {
   move(e) {
     if (e.pointerId !== this.pointer) return;
     if (e.pointerType === "pen") this.penAt = Date.now();
+    if (this.from) {
+      this.current.p = shapePoints(this.shape, ...this.from, ...this.pos(e), e.shiftKey) || [];
+      this.picture.show(this.hidden);
+      if (this.current.p.length) this.picture.preview(this.current);
+      return;
+    }
     // 速く動かしても角ばらないよう、間引かれた点もひろう
     const events = e.getCoalescedEvents?.() || [];
     let added = false;
@@ -68,6 +79,11 @@ export class Pad {
   up(e) {
     if (e.pointerId !== this.pointer) return;
     this.pointer = null;
+    if (!this.current.p.length) {
+      // 図形のつもりで押しただけ
+      this.current = null;
+      return this.picture.show(this.hidden);
+    }
     this.ops.push(this.current);
     this.current = null;
     this.redoOps = [];

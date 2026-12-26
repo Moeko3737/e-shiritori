@@ -103,7 +103,7 @@ export async function handle(request, env) {
   // ---------- だれでも ----------
   switch (route) {
     case "GET home":
-      return json({ ...(await game.home(me)), me: user && { id: user.id, name: user.name, admin }, loginReady: googleEnabled(env) });
+      return json({ ...(await game.home(me)), me: user && { id: user.id, name: user.name, admin, isNew: !user.welcomed }, loginReady: googleEnabled(env) });
     case "GET gallery":
       return json(await game.gallery(url.searchParams.get("before")));
     case "GET chain/*": {
@@ -142,6 +142,8 @@ export async function handle(request, env) {
     case "POST logout":
       await game.logout(token);
       return json({ ok: true }, 200, [cookie(SESSION_COOKIE, "", url, 0)]);
+    case "PATCH me":
+      return reply(await game.setName(user.id, (await readJson(request))?.name));
     case "DELETE me":
       await game.deleteUser(user.id);
       return json({ ok: true }, 200, [cookie(SESSION_COOKIE, "", url, 0)]);

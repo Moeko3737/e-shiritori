@@ -2,6 +2,7 @@
 import { Pad } from "./pad.js";
 import { COLORS, WIDTHS, LAYERS, hasInk } from "./strokes.js";
 import { MORE, recentColors, rememberColor } from "./palette.js";
+import { SHAPES } from "./shapes.js";
 import { $ } from "./util.js";
 
 export const pad = new Pad($("#pad"), { key: "es-draft", onChange: refresh });
@@ -76,6 +77,30 @@ for (const tool of ["eraser", "fill"])
     pad.tool = pad.tool === tool ? "pen" : tool;
     refresh();
   };
+// 図形：一覧からえらぶ。使っているときにもう一度押すとペンに戻る
+const shapeButtons = SHAPES.map((s) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "shape-pick";
+  const mark = document.createElement("span");
+  mark.textContent = s.mark;
+  mark.setAttribute("aria-hidden", "true");
+  b.append(mark, s.name);
+  b.onclick = () => {
+    pad.shape = s.id;
+    pad.tool = "shape";
+    refresh();
+    $("#shapes").close();
+  };
+  return b;
+});
+$("#shape-list").append(...shapeButtons);
+$("#shape").onclick = () => {
+  if (pad.tool !== "shape") return $("#shapes").showModal();
+  pad.tool = "pen";
+  refresh();
+};
+$("#shapes").onclick = (e) => e.target === $("#shapes") && $("#shapes").close();
 $("#undo").onclick = () => pad.undo();
 $("#redo").onclick = () => pad.redo();
 $("#clear").onclick = () => pad.clear();
@@ -94,7 +119,8 @@ function refresh() {
   if (at < 0) more.style.setProperty("--c", pad.color);
   [...$("#widths").children].forEach((b, i) => b.setAttribute("aria-pressed", String(pad.tool !== "fill" && pad.width === WIDTHS[i])));
   $("#widths").style.setProperty("--ink", pad.tool === "eraser" ? "#c3c9d8" : pad.color);
-  for (const tool of ["eraser", "fill"]) $(`#${tool}`).setAttribute("aria-pressed", String(pad.tool === tool));
+  $("#shape").textContent = pad.tool === "shape" ? SHAPES.find((s) => s.id === pad.shape).name : "図形";
+  for (const tool of ["eraser", "fill", "shape"]) $(`#${tool}`).setAttribute("aria-pressed", String(pad.tool === tool));
   $("#undo").disabled = !pad.ops.length;
   $("#redo").disabled = !pad.redoOps.length;
   $("#clear").disabled = pad.isEmpty();

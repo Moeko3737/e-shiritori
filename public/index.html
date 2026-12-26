@@ -57,6 +57,7 @@
       <div class="row">
         <button id="undo" class="tool" type="button" aria-label="もどす" title="もどす">↩</button>
         <button id="redo" class="tool" type="button" aria-label="やりなおす" title="やりなおす">↪</button>
+        <button id="shape" class="tool" type="button">図形</button>
         <button id="layer" class="tool" type="button" aria-haspopup="dialog">レイヤー1</button>
         <button id="clear" class="tool" type="button">全部消す</button>
       </div>
@@ -73,6 +74,13 @@
       <label class="tool make">🎨 自分で色を作る<input id="custom" type="color"></label>
       <button class="tool" type="button" data-close>とじる</button>
     </div>
+  </dialog>
+
+  <dialog id="shapes" aria-labelledby="shapes-title">
+    <h2 id="shapes-title">図形</h2>
+    <div id="shape-list"></div>
+    <p>紙の上で、押したまま動かして大きさを決めてね。キーボードの Shift を押しながらだと、まんまるや正方形になります。</p>
+    <div class="row"><button class="tool" type="button" data-close>とじる</button></div>
   </dialog>
 
   <dialog id="layers" aria-labelledby="layers-title">
@@ -107,11 +115,11 @@
         <input id="answer" maxlength="30" autocomplete="off" placeholder="ひらがなで" aria-describedby="answer-tip">
         <small id="answer-tip"></small>
       </label>
-      <label>名前
+      <label>この絵に付ける名前
         <input id="name" maxlength="12" autocomplete="off" placeholder="空なら「ななしさん」">
       </label>
       <p id="login-note">荒らし防止のため、投稿するときだけ Google ログインをお願いしています。メールアドレスや本名は受け取りません。絵はこのまま残るよ。</p>
-      <p id="post-error" role="alert"></p>
+      <p id="post-error" class="error" role="alert"></p>
       <div class="row">
         <button class="tool" type="button" data-close>描き直す</button>
         <button id="send" class="go" type="submit">投稿する</button>
@@ -120,15 +128,25 @@
     </form>
   </dialog>
 
-  <dialog id="me" aria-labelledby="me-name">
-    <h2 id="me-name"></h2>
-    <p>名前は、投稿するときに変えられます。</p>
-    <details><summary>ユーザーID</summary><code id="me-id"></code></details>
-    <div class="row">
+  <dialog id="me" aria-labelledby="me-title">
+    <form id="me-form" novalidate>
+      <h2 id="me-title"></h2>
+      <p id="me-first">みんなに見える名前を決めてね。本名ではなく、ニックネームがおすすめです。</p>
+      <label>名前
+        <input id="me-name" maxlength="12" autocomplete="off" placeholder="空なら「ななしさん」">
+        <small>名前は、列が完成して答え合わせになったときに出ます。あとから変えられます（投稿ずみの絵の名前は、そのまま）</small>
+      </label>
+      <p id="me-error" class="error" role="alert"></p>
+      <div class="row">
+        <button id="me-cancel" class="tool" type="button" data-close></button>
+        <button class="go" type="submit">決定</button>
+      </div>
+    </form>
+    <div id="me-more">
+      <details><summary>ユーザーID</summary><code id="me-id"></code></details>
       <button id="logout" class="tool" type="button">ログアウト</button>
-      <button class="tool" type="button" data-close>とじる</button>
+      <button id="delete-me" class="quiet" type="button">アカウントを消す</button>
     </div>
-    <button id="delete-me" class="quiet" type="button">アカウントを消す</button>
   </dialog>
 
   <dialog id="ask" aria-labelledby="ask-text">

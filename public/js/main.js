@@ -51,15 +51,42 @@ async function route() {
   }
   show("home");
   const home = await refreshHome();
-  if (home) renderHome(home, currentTask(), () => (location.hash = "#/draw"));
+  if (!home) return;
+  renderHome(home, currentTask(), () => (location.hash = "#/draw"));
+  if (me?.isNew && !document.querySelector("dialog[open]")) openMe(true);
 }
 
 // ---------- アカウント ----------
 $("#account").onclick = () => {
   if (!me) return void (location.href = "/api/auth/google/start");
-  $("#me-name").textContent = me.name || "ななしさん";
+  openMe(false);
+};
+// はじめてのとき（first）は、あいさつと名前だけ
+function openMe(first) {
+  $("#me-title").textContent = first ? "ようこそ！" : "アカウント";
+  $("#me-first").hidden = !first;
+  $("#me-more").hidden = first;
+  $("#me-cancel").textContent = first ? "ななしさんで始める" : "とじる";
+  $("#me-name").value = me.name;
+  $("#me-error").textContent = "";
   $("#me-id").textContent = me.id;
   $("#me").showModal();
+}
+$("#me-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api("PATCH", "me", { name: $("#me-name").value });
+  if (r.error) return void ($("#me-error").textContent = r.error);
+  me.name = r.name;
+  me.isNew = false;
+  $("#account").textContent = me.name || "ななしさん";
+  $("#me").close();
+  toast(me.name ? `「${me.name}」にしたよ` : "「ななしさん」にしたよ");
+};
+// 決めずに閉じても、次からは聞かない
+$("#me").onclose = () => {
+  if (!me?.isNew) return;
+  me.isNew = false;
+  api("PATCH", "me", { name: me.name });
 };
 $("#logout").onclick = async () => {
   await api("POST", "logout");

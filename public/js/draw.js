@@ -61,7 +61,7 @@ export async function openDraw() {
     }
   }
   if (task.posting) {
-    patch({ posting: false });
+    patch({ posting: false, name: task.name || session.me?.name || "" });
     openPost();
   }
 }

@@ -246,3 +246,18 @@ test("Google ログイン：確認用の値が合わなければ断り、合え�
   await go("POST", "/api/logout");
   assert.equal((await go("GET", "/api/home")).body.me, null);
 });
+
+test("名前：はじめてだけ聞かれ、あとから変えられる。匿名で投稿しても名前は消えない", async () => {
+  const w = world();
+  const [a, b] = await people(w, 2);
+  const me = async (go) => (await go("GET", "/api/home")).body.me;
+  assert.equal((await me(a)).isNew, true);
+  assert.match((await a("PATCH", "/api/me", { name: "あ".repeat(13) })).body.error, /12文字/);
+  assert.match((await a("PATCH", "/api/me", { name: "チンコ" })).body.error, /使えない/);
+  assert.equal((await a("PATCH", "/api/me", { name: "  もえ\n こ " })).body.name, "もえ こ");
+  await draw(a, null, "りんご", "", { name: "" });
+  assert.deepEqual([(await me(a)).name, (await me(a)).isNew], ["もえ こ", false]);
+  await draw(b, null, "ねこ", "", { name: "びー" }); // 先に投稿した人は、その名前になる
+  assert.deepEqual([(await me(b)).name, (await me(b)).isNew], ["びー", false]);
+  assert.equal((await w.person()("PATCH", "/api/me", { name: "x" })).status, 401);
+});

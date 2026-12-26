@@ -41,6 +41,14 @@ export class Picture {
     for (const l of this.order) if (!hidden.includes(l)) ctx.drawImage(this.layers[l].canvas, 0, 0);
   }
 
+  // まだ決まっていない線を、上に仮で見せる（レイヤーには描かない）
+  preview(stroke) {
+    this.ctx.save();
+    this.ctx.scale(this.ctx.canvas.width / SIZE, this.ctx.canvas.width / SIZE);
+    drawStroke(this.ctx, stroke);
+    this.ctx.restore();
+  }
+
   // (x, y) から塗りつぶす範囲を、見えている絵をもとに決める
   fill(layer, x, y, hidden) {
     const c = document.createElement("canvas");

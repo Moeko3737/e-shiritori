@@ -34,6 +34,13 @@ export function cleanStrokes(ops) {
   return text.length <= RULES.maxBytes ? text : null;
 }
 
+function cleanName(input) {
+  const name = String(input ?? "").replace(/[\p{C}\s]+/gu, " ").trim();
+  if ([...name].length > NAME_MAX) return { error: `名前は${NAME_MAX}文字までだよ` };
+  if (hasNgWord(toHira(name))) return { error: "名前に使えない言葉が入っているよ" };
+  return { name };
+}
+
 export class GameStore {
   constructor(sql, now = () => Date.now()) {
     this.sql = sql;
@@ -61,6 +68,10 @@ export class GameStore {
       `CREATE TABLE IF NOT EXISTS notices (user_id TEXT NOT NULL, chain_id TEXT NOT NULL, PRIMARY KEY (user_id, chain_id))`,
     ])
       sql.exec(q);
+    // あとから足した列（すでにあれば何もしない）。welcomed: はじめての名前の設定がすんだか
+    try {
+      sql.exec("ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0");
+    } catch {}
   }
 
   rows(query, ...args) {
@@ -89,10 +100,18 @@ export class GameStore {
   async session(token) {
     if (typeof token !== "string" || token.length < 20) return null;
     return this.first(
-      "SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+      "SELECT u.id, u.name, u.welcomed FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
       await sha256Hex(token),
       this.now()
     );
+  }
+
+  // 名前を決める・変える。空なら「ななしさん」。もう投稿した絵の名前は変わらない
+  setName(userId, input) {
+    const { name, error } = cleanName(input);
+    if (error) return { error };
+    this.sql.exec("UPDATE users SET name = ?, welcomed = 1 WHERE id = ?", name, userId);
+    return { name };
   }
 
   async logout(token) {
@@ -250,7 +269,7 @@ export class GameStore {
 
   // ---------- 投稿 ----------
   // chain が空なら新しい列。last は、描き始めたときに最後だった絵の番号
-  post({ who, user, admin, chain, last, strokes, guess, answer, name }) {
+  post({ who, user, admin, chain, last, strokes, guess, answer, name: nameInput }) {
     this.sweep();
     const now = this.now();
     const text = cleanStrokes(strokes);
@@ -271,11 +290,11 @@ export class GameStore {
     }
     guess = pos > 1 ? toHira(guess) : "";
     answer = toHira(answer);
-    name = String(name ?? "").replace(/[\p{C}\s]+/gu, " ").trim();
-    if ([...name].length > NAME_MAX) return { error: `名前は${NAME_MAX}文字までだよ` };
+    const { name, error } = cleanName(nameInput);
+    if (error) return { error };
     const bad = checkWords({ pos, guess, answer });
     if (bad) return { error: bad };
-    if ([guess, answer, toHira(name)].some(hasNgWord)) return { error: "使えない言葉が入っているよ" };
+    if ([guess, answer].some(hasNgWord)) return { error: "使えない言葉が入っているよ" };
     if (!admin && this.first("SELECT COUNT(*) AS n FROM pics WHERE user_id = ? AND created_at > ?", user.id, now - HOUR).n >= RULES.postsPerHour) {
       return { error: "たくさん描いてくれてありがとう！少し休んでから、また来てね" };
     }
@@ -287,7 +306,8 @@ export class GameStore {
       randomToken(9), chainId, pos, user.id, name, text, guess, answer, now
     );
     this.sql.exec("UPDATE chains SET updated_at = ? WHERE id = ?", now, chainId);
-    this.sql.exec("UPDATE users SET name = ? WHERE id = ?", name, user.id);
+    // まだ名前を決めていない人は、最初に投稿した名前をそのまま使う
+    if (name) this.sql.exec("UPDATE users SET name = ?, welcomed = 1 WHERE id = ? AND name = ''", name, user.id);
     this.sql.exec("DELETE FROM reserves WHERE chain_id = ?", chainId);
     const done = pos >= GOAL;
     if (done) this.finish(chainId, "full", user.id);
