@@ -15,12 +15,17 @@ export function picture(p, px, label) {
 }
 
 // 画面に入ったときに列の中身を読みこむ（1本につき1回の通信ですむ）
+export const loadChain = (id) => api("GET", `chain/${id}`);
+// 一覧用の小さい絵。版（v）が同じなら、もう一度は取りに行かない
 const cache = new Map();
-export async function loadChain(id, fresh = false) {
-  if (!fresh && cache.has(id)) return cache.get(id);
-  const c = await api("GET", `chain/${id}`);
-  if (!c.error) cache.set(id, c);
-  return c;
+async function loadThumbs({ id, v }) {
+  const key = `${id}?v=${v}`;
+  if (!cache.has(key)) {
+    const t = await api("GET", `thumbs/${key}`);
+    if (t.error) return t;
+    cache.set(key, t);
+  }
+  return cache.get(key);
 }
 const seen = new IntersectionObserver((es) => {
   for (const e of es) {
@@ -45,15 +50,16 @@ function openCard(c) {
     "a",
     { class: `card${left === 1 ? " last-one" : ""}`, href: `#/c/${c.id}` },
     big,
+    c.joined ? h("span", { class: "joined" }, "参加中") : null,
     strip,
     h("p", { class: "card-foot" }, h("strong", {}, left === 1 ? "あと1枚で完成！" : c.count < 3 ? `はじまったばかり ${c.count}/${GOAL}` : `${c.count}/${GOAL}枚`), h("span", { class: c.busy ? "busy" : "cta" }, c.mine ? "描いているとちゅう" : c.busy ? "だれかが描いています" : "続きを描く"))
   );
   card.load = async () => {
-    const d = await loadChain(c.id, true);
-    if (d.error || !d.pics.length) return;
+    const d = await loadThumbs(c);
+    if (d.error) return;
     big.replaceWith(Object.assign(picture(d.pics.at(-1), 600, "いちばん新しい絵"), {}));
     card.firstChild.classList.add("big");
-    strip.replaceChildren(film(d.count, d));
+    strip.replaceChildren(film(c.count, d));
   };
   seen.observe(card);
   return h("li", {}, card);
@@ -61,10 +67,10 @@ function openCard(c) {
 
 function doneCard(c) {
   const strip = h("div", {}, film(c.count, { done: true }));
-  const card = h("a", { class: "card done", href: `#/c/${c.id}`, "aria-label": `完成した列（${c.count}枚）の答え合わせを見る` }, strip, h("p", { class: "card-foot" }, h("strong", {}, `${c.count}枚`), h("span", { class: "cta" }, "答え合わせを見る")));
+  const card = h("a", { class: "card done", href: `#/c/${c.id}`, "aria-label": `完成した列（${c.count}枚）の答え合わせを見る` }, strip, h("p", { class: "card-foot" }, h("strong", {}, `${c.count}枚${c.joined ? "・参加した列" : ""}`), h("span", { class: "cta" }, "答え合わせを見る")));
   card.load = async () => {
-    const d = await loadChain(c.id);
-    if (!d.error) strip.replaceChildren(film(d.count, d));
+    const d = await loadThumbs(c);
+    if (!d.error) strip.replaceChildren(film(c.count, { ...d, done: true }));
   };
   seen.observe(card);
   return h("li", {}, card);
@@ -75,10 +81,14 @@ export function renderHome(home, task, resume) {
   if (task) bands.push(h("button", { class: "band", type: "button", onclick: resume }, "✏️ 描きかけの絵があるよ", h("b", {}, "つづきを描く")));
   for (const id of home.notices) bands.push(h("a", { class: "band party", href: `#/c/${id}` }, "🎉 あなたが参加した列が完成したよ！", h("b", {}, "答え合わせ")));
   $("#bands").replaceChildren(...bands);
+  $("#steps").hidden = Boolean(home.me);
+  $("#watch").hidden = !home.featured;
+  if (home.featured) $("#watch").href = `#/c/${home.featured}/play`;
 
   $("#open").replaceChildren(...home.open.map(openCard));
   $("#open-empty").hidden = home.open.length > 0;
-  $("#start-block").textContent = home.startBlock || "";
+  const full = home.open.length > 0 && home.open.every((c) => c.busy);
+  $("#start-block").textContent = !home.startBlock ? "" : full ? "いまは、どの列もだれかが描いているところ。10分くらいで空くので、完成した列を見て待っててね" : home.startBlock;
   $("#start").classList.toggle("is-off", Boolean(home.startBlock));
   $("#start").setAttribute("href", home.startBlock ? "#/" : "#/new");
 
@@ -98,16 +108,17 @@ export function renderHome(home, task, resume) {
 
 // ---------- 絵のメニュー（通報・非表示） ----------
 function picMenu(p, me, reload) {
-  if (!me || p.hidden) return null;
+  if (!me || (p.hidden && !p.canRestore)) return null;
   const run = async (path, ok) => {
     const r = await api("POST", `pic/${p.id}/${path}`);
     toast(r.error || ok);
     if (!r.error) reload();
   };
   const items = [];
-  if (p.mine || me.admin)
-    items.push(["この絵を非表示にする", async () => (await ask("この絵を非表示にする？ あとから元には戻せないよ。", "非表示にする", "やめる")) === 0 && run("hide", "非表示にしたよ")]);
-  if (!p.mine) items.push(["通報する", async () => (await ask("おやくそくに合わない絵として、通報する？", "通報する", "やめる")) === 0 && run("report", "知らせてくれてありがとう")]);
+  if (p.hidden) items.push(["非表示をやめて元に戻す", () => run("restore", "元に戻しました")]);
+  else if (p.mine || me.admin)
+    items.push(["この絵を非表示にする", async () => (await ask("この絵を非表示にする？ 自分では元に戻せないよ。", "非表示にする", "やめる")) === 0 && run("hide", "非表示にしたよ")]);
+  if (!p.mine && !p.hidden) items.push(["通報する", async () => (await ask("おやくそくに合わない絵として、通報する？", "通報する", "やめる")) === 0 && run("report", "知らせてくれてありがとう")]);
   if (!p.mine && me.admin)
     items.push(["描いた人を止める", async () => (await ask("この人のアカウントを止めて、描いた絵をすべて消す？ 元には戻せないよ。", "止める", "やめる")) === 0 && run("ban", "止めました")]);
   return h("details", { class: "menu" }, h("summary", { "aria-label": `${p.pos}枚目の絵のメニュー` }, "⋯"), h("div", {}, items.map(([t, f]) => h("button", { type: "button", onclick: f }, t))));
@@ -124,6 +135,17 @@ function deleteButton(c, me) {
     toast("列を消しました");
   };
   return h("button", { type: "button", class: "quiet", onclick: run }, "管理人：この列を消す");
+}
+
+// 管理人だけ：トップの「まずは見てみる」で見せる列にする
+function featureButton(c, me, reload) {
+  if (!me?.admin) return null;
+  const run = async () => {
+    const r = await api("POST", `chain/${c.id}/feature`, { on: !c.featured });
+    toast(r.error || (c.featured ? "おすすめをやめました" : "トップのおすすめにしました"));
+    if (!r.error) reload();
+  };
+  return h("button", { type: "button", class: "quiet", onclick: run }, c.featured ? "管理人：トップのおすすめをやめる" : "管理人：トップのおすすめにする");
 }
 
 // ---------- つなぎ中の列 ----------
@@ -187,7 +209,7 @@ function redPen(ok) {
   return svg;
 }
 
-export function renderDone(c, me, reload) {
+export function renderDone(c, me, reload, play = false) {
   stopReveal();
   const joins = c.pics.slice(1);
   const ok = joins.filter((p) => p.ok).length;
@@ -221,7 +243,7 @@ export function renderDone(c, me, reload) {
     h("a", { class: "go", href: "#/" }, "ほかの列も見る")
   );
   const again = h("button", { type: "button", class: "tool again" }, "▶ もう一度、最初から見る");
-  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end, deleteButton(c, me) || "");
+  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end, ...[featureButton(c, me, reload), deleteButton(c, me)].filter(Boolean));
 
   // はじめて見る列は1枚ずつ、2回目からは全部見せる
   const key = "es-seen";
@@ -230,7 +252,7 @@ export function renderDone(c, me, reload) {
   const finish = () => memo.set(key, [c.id, ...before.filter((x) => x !== c.id)].slice(0, 200));
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   again.onclick = () => playReveal(show, finish);
-  if (calm || before.includes(c.id)) {
+  if (calm || (before.includes(c.id) && !play)) {
     showAll(show);
     again.hidden = calm;
     finish();

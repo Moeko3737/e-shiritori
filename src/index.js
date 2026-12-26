@@ -13,7 +13,7 @@ export class Game extends DurableObject {
 }
 
 // GameStore のうち、app.js から呼ぶものだけを公開する
-const METHODS = ["login", "session", "logout", "setName", "deleteUser", "home", "gallery", "chain", "readNotice", "reserve", "extend", "release", "post", "hide", "report", "ban", "deleteChain"];
+const METHODS = ["login", "thumbs", "call"];
 for (const m of METHODS) {
   Game.prototype[m] = function (...args) {
     return this.store[m](...args);

@@ -23,6 +23,7 @@ export const RULES = {
   maxStrokes: 5000,
 };
 const SESSION = 30 * DAY;
+const HIDE = { self: 1, report: 2, admin: 3 }; // 本人・通報・管理人
 
 // 画面から届いた絵を確かめて、必要な項目だけにする
 export function cleanStrokes(ops) {
@@ -41,6 +42,36 @@ function cleanName(input) {
   return { name };
 }
 
+const canRestore = (p) => (p.hidden === HIDE.report || p.hidden === HIDE.admin) && p.strokes !== "[]";
+
+// 一覧に出す列のまとめ。? は見ている人の番号
+const SUMMARY = `(SELECT COUNT(*) FROM pics p WHERE p.chain_id = c.id) AS count,
+  (SELECT COUNT(*) FROM pics p WHERE p.chain_id = c.id AND p.hidden > 0) AS hides,
+  EXISTS (SELECT 1 FROM pics p WHERE p.chain_id = c.id AND p.user_id = ?) AS joined`;
+// v は中身の版。絵が増えたり非表示になったりすると変わる
+const summary = (c) => ({ id: c.id, count: c.count, v: `${c.count}-${c.hides}`, joined: c.joined === 1 });
+
+// 画面から呼べるもの：[必要なログイン, 処理]
+const CALLS = {
+  home: [null, (g, me) => ({ ...g.home(me), me: me.user && { id: me.user.id, name: me.user.name, admin: me.admin, isNew: !me.user.welcomed } })],
+  gallery: [null, (g, me, { before }) => g.gallery(before, me.user?.id)],
+  chain: [null, (g, me, { id }) => g.chain(id, me) || { error: "この列は見つからなかったよ", missing: true }],
+  reserve: [null, (g, me, { id }) => g.reserve(id, me)],
+  extend: [null, (g, me, { id }) => g.extend(id, me.who)],
+  release: [null, (g, me, { id }) => g.release(id, me.who)],
+  post: ["user", (g, me, { chain, last, strokes, guess, answer, name }) => g.post({ ...me, chain, last, strokes, guess, answer, name })],
+  readNotice: ["user", (g, me, { id }) => g.readNotice(me.user.id, id)],
+  hide: ["user", (g, me, { id }) => g.hide(id, me)],
+  report: ["user", (g, me, { id }) => g.report(id, me.user)],
+  setName: ["user", (g, me, { name }) => g.setName(me.user.id, name)],
+  logout: ["user", (g, me, { token }) => g.logout(token)],
+  deleteMe: ["user", (g, me) => g.deleteUser(me.user.id)],
+  ban: ["admin", (g, me, { id }) => g.ban(id, me.user.id)],
+  restore: ["admin", (g, me, { id }) => g.restore(id)],
+  feature: ["admin", (g, me, { id, on }) => g.setFeatured(id, Boolean(on))],
+  deleteChain: ["admin", (g, me, { id }) => g.deleteChain(id)],
+};
+
 export class GameStore {
   constructor(sql, now = () => Date.now()) {
     this.sql = sql;
@@ -54,7 +85,7 @@ export class GameStore {
       // 列。how: full = 8枚そろった、stale = 続きがなかった
       `CREATE TABLE IF NOT EXISTS chains (
         id TEXT PRIMARY KEY, done_at INTEGER, how TEXT, started_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
-      // 絵。name が空なら匿名。hidden: 1 = 非表示（列の途中は伏せて残す）
+      // 絵。name が空なら匿名。hidden: 非表示の理由（HIDE）。列の途中の絵は伏せて残す
       `CREATE TABLE IF NOT EXISTS pics (
         id TEXT PRIMARY KEY, chain_id TEXT NOT NULL, pos INTEGER NOT NULL, user_id TEXT, name TEXT NOT NULL,
         strokes TEXT NOT NULL, guess TEXT NOT NULL, answer TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
@@ -69,9 +100,13 @@ export class GameStore {
     ])
       sql.exec(q);
     // あとから足した列（すでにあれば何もしない）。welcomed: はじめての名前の設定がすんだか
-    try {
-      sql.exec("ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0");
-    } catch {}
+    // featured_at: 管理人が「おすすめ」にした日時
+    for (const q of ["ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0", "ALTER TABLE chains ADD COLUMN featured_at INTEGER"]) {
+      try {
+        sql.exec(q);
+      } catch {}
+    }
+    sql.exec("CREATE INDEX IF NOT EXISTS chains_done ON chains(done_at)");
   }
 
   rows(query, ...args) {
@@ -80,6 +115,17 @@ export class GameStore {
 
   first(query, ...args) {
     return this.rows(query, ...args)[0] || null;
+  }
+
+  // 画面からの呼び出しの入口。ログインの確認と中身の処理を1回ですませる
+  // （Durable Object の呼び出し回数には、1日の上限があるため）
+  async call(method, { token, who, ip, admins }, args = {}) {
+    const user = token ? await this.session(token) : null;
+    const admin = Boolean(user) && admins.includes(user.id);
+    const [need, run] = CALLS[method];
+    if (need && !user) return { status: 401, out: { error: "ログインしてください" } };
+    if (need === "admin" && !admin) return { status: 403, out: { error: "管理人だけが使えます" } };
+    return { user, admin, out: (await run(this, { user, admin, who, ip }, args)) ?? { ok: true } };
   }
 
   // ---------- ログイン ----------
@@ -120,7 +166,7 @@ export class GameStore {
 
   // アカウントを消す。描いた絵のデータも消し、列の中では伏せる
   deleteUser(userId) {
-    for (const p of this.rows("SELECT id FROM pics WHERE user_id = ?", userId)) this.hidePic(p.id);
+    for (const p of this.rows("SELECT id FROM pics WHERE user_id = ?", userId)) this.hidePic(p.id, HIDE.self);
     this.sql.exec("UPDATE pics SET strokes = '[]', guess = '', answer = '', name = '', user_id = NULL WHERE user_id = ?", userId);
     for (const t of ["sessions", "notices", "reports"]) this.sql.exec(`DELETE FROM ${t} WHERE user_id = ?`, userId);
     this.sql.exec("DELETE FROM users WHERE id = ?", userId);
@@ -151,12 +197,13 @@ export class GameStore {
     );
   }
 
-  openChains(who) {
+  openChains(who, userId = null) {
     return this.rows(
-      `SELECT c.id, r.who, r.until, (SELECT COUNT(*) FROM pics p WHERE p.chain_id = c.id) AS count
+      `SELECT c.id, r.who, r.until, ${SUMMARY}
        FROM chains c LEFT JOIN reserves r ON r.chain_id = c.id
-       WHERE c.done_at IS NULL ORDER BY count DESC, c.created_at`
-    ).map((c) => ({ id: c.id, count: c.count, busy: Boolean(c.who) && c.who !== who, mine: Boolean(c.who) && c.who === who }));
+       WHERE c.done_at IS NULL ORDER BY count DESC, c.created_at`,
+      userId
+    ).map((c) => ({ ...summary(c), busy: Boolean(c.who) && c.who !== who, mine: Boolean(c.who) && c.who === who }));
   }
 
   // 新しい列を始められるか。だめなら理由
@@ -174,25 +221,46 @@ export class GameStore {
   home({ who, user, admin }) {
     this.sweep();
     return {
-      open: this.openChains(who),
+      open: this.openChains(who, user?.id),
       startBlock: this.startBlock(user, admin),
-      gallery: this.gallery(null).items,
+      gallery: this.gallery(null, user?.id).items,
+      featured: this.featured(),
       notices: user ? this.rows("SELECT chain_id AS id FROM notices WHERE user_id = ?", user.id).map((n) => n.id) : [],
     };
   }
 
   // 完成した列。新しい順に12件ずつ
-  gallery(before) {
+  // 「まずは見てみる」で見せる列：管理人のおすすめ。なければ、いちばん新しい8枚そろった列
+  featured() {
+    return (
+      this.first("SELECT id FROM chains WHERE done_at IS NOT NULL AND featured_at IS NOT NULL ORDER BY featured_at DESC LIMIT 1") ||
+      this.first("SELECT id FROM chains WHERE done_at IS NOT NULL AND how = 'full' ORDER BY done_at DESC LIMIT 1")
+    )?.id;
+  }
+
+  setFeatured(chainId, on) {
+    this.sql.exec("UPDATE chains SET featured_at = NULL");
+    if (on) this.sql.exec("UPDATE chains SET featured_at = ? WHERE id = ? AND done_at IS NOT NULL", this.now(), String(chainId));
+  }
+
+  // 一覧用の小さい絵。だれが見ても同じ中身なので、画面側で取っておける
+  thumbs(chainId) {
+    const pics = this.rows("SELECT pos, hidden, strokes FROM pics WHERE chain_id = ? ORDER BY pos", String(chainId));
+    return pics.length ? { pics: pics.map((p) => (p.hidden ? { pos: p.pos, hidden: true } : { pos: p.pos, strokes: JSON.parse(p.strokes) })) } : null;
+  }
+
+  gallery(before, userId = null) {
     const items = this.rows(
-      `SELECT c.id, c.done_at AS doneAt, (SELECT COUNT(*) FROM pics p WHERE p.chain_id = c.id) AS count
+      `SELECT c.id, c.done_at AS doneAt, ${SUMMARY}
        FROM chains c WHERE c.done_at IS NOT NULL AND c.done_at < ? ORDER BY c.done_at DESC LIMIT 12`,
+      userId,
       Number(before) || Number.MAX_SAFE_INTEGER
     );
-    return { items };
+    return { items: items.map((c) => ({ ...summary(c), doneAt: c.doneAt })) };
   }
 
   // 列1本。答え・推理・名前は、完成するまで渡さない
-  chain(id, { who, user }) {
+  chain(id, { who, user, admin }) {
     this.sweep();
     const c = this.first("SELECT * FROM chains WHERE id = ?", String(id));
     if (!c) return null;
@@ -203,12 +271,13 @@ export class GameStore {
       id: c.id,
       done,
       how: c.how,
+      featured: admin ? c.featured_at !== null : undefined,
       count: pics.length,
       busy: Boolean(r) && r.who !== who,
       until: r && r.who === who ? r.until : null,
       canExtend: Boolean(r) && r.who === who && !r.extended,
       pics: pics.map((p, i) => {
-        const v = { id: p.id, pos: p.pos, hidden: p.hidden === 1, mine: Boolean(user) && p.user_id === user.id };
+        const v = { id: p.id, pos: p.pos, hidden: p.hidden > 0, canRestore: admin && canRestore(p) ? true : undefined, mine: Boolean(user) && p.user_id === user.id };
         if (!v.hidden) v.strokes = JSON.parse(p.strokes);
         if (!done) return v;
         const prev = pics[i - 1];
@@ -315,7 +384,7 @@ export class GameStore {
   }
 
   // ---------- 非表示・通報 ----------
-  hidePic(picId) {
+  hidePic(picId, why) {
     const p = this.first("SELECT * FROM pics WHERE id = ?", picId);
     if (!p || p.hidden) return;
     const c = this.first("SELECT * FROM chains WHERE id = ?", p.chain_id);
@@ -326,7 +395,7 @@ export class GameStore {
       this.sql.exec("DELETE FROM pics WHERE id = ?", picId);
       if (p.pos === 1) this.sql.exec("DELETE FROM chains WHERE id = ?", p.chain_id);
     } else {
-      this.sql.exec("UPDATE pics SET hidden = 1 WHERE id = ?", picId);
+      this.sql.exec("UPDATE pics SET hidden = ? WHERE id = ?", why, picId);
     }
   }
 
@@ -334,7 +403,16 @@ export class GameStore {
   hide(picId, { user, admin }) {
     const p = this.first("SELECT id, user_id FROM pics WHERE id = ?", String(picId));
     if (!p || (!admin && p.user_id !== user.id)) return { error: "この絵は非表示にできないよ" };
-    this.hidePic(p.id);
+    this.hidePic(p.id, p.user_id === user.id ? HIDE.self : HIDE.admin);
+    return { ok: true };
+  }
+
+  // 管理人：通報や管理人が非表示にした絵を、元に戻す（本人が引っこめた絵は戻さない）
+  restore(picId) {
+    const p = this.first("SELECT id, hidden, strokes FROM pics WHERE id = ?", String(picId));
+    if (!p || !canRestore(p)) return { error: "この絵は元に戻せないよ" };
+    this.sql.exec("DELETE FROM reports WHERE pic_id = ?", p.id);
+    this.sql.exec("UPDATE pics SET hidden = 0 WHERE id = ?", p.id);
     return { ok: true };
   }
 
@@ -343,7 +421,7 @@ export class GameStore {
     const p = this.first("SELECT id, user_id FROM pics WHERE id = ?", String(picId));
     if (!p || p.user_id === user.id) return { error: "この絵は通報できないよ" };
     this.sql.exec("INSERT OR IGNORE INTO reports (pic_id, user_id, at) VALUES (?, ?, ?)", p.id, user.id, this.now());
-    if (this.first("SELECT COUNT(*) AS n FROM reports WHERE pic_id = ?", p.id).n >= RULES.reportsToHide) this.hidePic(p.id);
+    if (this.first("SELECT COUNT(*) AS n FROM reports WHERE pic_id = ?", p.id).n >= RULES.reportsToHide) this.hidePic(p.id, HIDE.report);
     return { ok: true };
   }
 

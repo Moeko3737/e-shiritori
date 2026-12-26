@@ -282,3 +282,62 @@ test("管理人は列ごと消せる。ほかの人は消せない", async () =>
   assert.equal((await ps[0]("GET", `/api/chain/${id}`)).status, 404);
   assert.deepEqual([w.store.first("SELECT COUNT(*) AS n FROM pics").n, w.store.first("SELECT COUNT(*) AS n FROM reports").n], [1, 0]);
 });
+
+test("同時に「描く」を押しても、予約できるのは1人だけ。全部予約中なら新しい列を始められる", async () => {
+  const w = world();
+  const ps = await people(w, 7);
+  const ids = [];
+  for (let i = 0; i < 5; i++) ids.push((await draw(ps[i], null, "ねこ")).body.chain);
+  const guests = Array.from({ length: 5 }, (_, i) => w.person(`5.5.5.${i}`));
+  const tries = await Promise.all(guests.map((g) => g("POST", `/api/chain/${ids[0]}/reserve`)));
+  assert.equal(tries.filter((r) => r.body.ok).length, 1);
+  for (const [i, id] of ids.entries()) await w.person(`6.6.6.${i}`)("POST", `/api/chain/${id}/reserve`);
+  const h = (await ps[6]("GET", "/api/home")).body;
+  assert.deepEqual([h.open.every((c) => c.busy), h.startBlock], [true, null]);
+});
+
+test("通報で消えた絵は管理人が戻せる。本人が引っこめた絵は戻せない。一覧の版も変わる", async () => {
+  const w = world();
+  const ps = await people(w, 7);
+  w.env.ADMIN_IDS = (await ps[0]("GET", "/api/home")).body.me.id;
+  const id = (await draw(ps[1], null, "りんご")).body.chain;
+  await draw(ps[2], id, "ごりら", "りんご");
+  await draw(ps[3], id, "らっぱ", "ごりら");
+  const card = async (go) => (await go("GET", "/api/home")).body.open[0];
+  assert.deepEqual([(await card(ps[1])).joined, (await card(ps[4])).joined, (await card(ps[4])).v], [true, false, "3-0"]);
+  const [a, b] = (await ps[0]("GET", `/api/chain/${id}`)).body.pics;
+  for (const i of [4, 5, 6]) await ps[i]("POST", `/api/pic/${a.id}/report`);
+  await ps[2]("POST", `/api/pic/${b.id}/hide`);
+  assert.equal((await card(ps[4])).v, "3-2");
+  const t = (await w.person()("GET", `/api/thumbs/${id}`)).body.pics;
+  assert.deepEqual(t.map((p) => Boolean(p.strokes)), [false, false, true]);
+  assert.ok(!/answer|りんご|user/.test(JSON.stringify(t)));
+  const view = async (go) => (await go("GET", `/api/chain/${id}`)).body.pics.map((p) => Boolean(p.canRestore));
+  assert.deepEqual([await view(ps[0]), await view(ps[4])], [[true, false, false], [false, false, false]]);
+  assert.equal((await ps[4]("POST", `/api/pic/${a.id}/restore`)).status, 403);
+  assert.ok((await ps[0]("POST", `/api/pic/${b.id}/restore`)).body.error);
+  await ps[0]("POST", `/api/pic/${a.id}/restore`);
+  await ps[4]("POST", `/api/pic/${a.id}/report`); // 前の通報は数え直し
+  assert.equal((await card(ps[4])).v, "3-1");
+});
+
+test("まずは見てみる：管理人のおすすめ。なければ、いちばん新しい完成した列", async () => {
+  const w = world();
+  const ps = await people(w, 9);
+  const full = async () => {
+    const id = (await draw(ps[0], null, WORDS[0])).body.chain;
+    for (let i = 1; i < 8; i++) await draw(ps[i], id, WORDS[i], "");
+    w.clock.t += 61 * MIN;
+    return id;
+  };
+  const top = async () => (await ps[8]("GET", "/api/home")).body.featured;
+  assert.equal(await top(), undefined);
+  const [x, y] = [await full(), await full()];
+  assert.equal(await top(), y);
+  assert.equal((await ps[1]("POST", `/api/chain/${x}/feature`, { on: true })).status, 403);
+  w.env.ADMIN_IDS = (await ps[8]("GET", "/api/home")).body.me.id;
+  await ps[8]("POST", `/api/chain/${x}/feature`, { on: true });
+  assert.equal(await top(), x);
+  await ps[8]("POST", `/api/chain/${x}/feature`, { on: false });
+  assert.equal(await top(), y);
+});

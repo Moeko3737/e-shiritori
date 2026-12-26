@@ -29,6 +29,12 @@
     </header>
     <p id="in-app" class="in-app" hidden>アプリの中の画面では、ログインできないことがあります。Safari や Chrome で開いてね。</p>
     <p class="lead">前の絵を当てて、続きを1枚描く。8枚たまったら、答え合わせ。</p>
+    <ol id="steps" hidden>
+      <li>列をえらんで、これまでの絵を見る</li>
+      <li>最後の絵を当てて、続きを描く</li>
+      <li>投稿する（ここだけ Google ログイン。描いた絵は消えないよ）</li>
+    </ol>
+    <a id="watch" class="watch" hidden>▶ まずは、答え合わせを見てみる</a>
     <div id="bands"></div>
     <section aria-labelledby="open-title">
       <h2 id="open-title">続きを待っている列</h2>
@@ -135,6 +141,7 @@
       <label>あなたが描いたのは？
         <input id="answer" maxlength="30" autocomplete="off" placeholder="ひらがなで" aria-describedby="answer-tip">
         <small id="answer-tip"></small>
+        <small id="next-tip"></small>
       </label>
       <label>この絵に付ける名前
         <input id="name" maxlength="12" autocomplete="off" placeholder="空なら「ななしさん」">

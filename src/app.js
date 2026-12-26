@@ -17,9 +17,6 @@ function json(data, status = 200, cookies = []) {
 
 const fail = (message, status = 400) => json({ error: message }, status);
 
-// GameStore の結果（{ error } か、そのまま返す中身）
-const reply = (r, cookies) => json(r ?? { ok: true }, r?.error ? 400 : 200, cookies);
-
 function getCookie(request, name) {
   for (const part of (request.headers.get("cookie") || "").split(";")) {
     const [k, ...v] = part.trim().split("=");
@@ -50,9 +47,28 @@ async function readJson(request) {
 }
 
 // 管理人（ADMIN_IDS に書いたユーザーID。カンマ区切り。wrangler secret で登録）
-export function isAdmin(env, user) {
-  return Boolean(user) && String(env.ADMIN_IDS || "").split(",").map((s) => s.trim()).includes(user.id);
-}
+const adminIds = (env) => String(env.ADMIN_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
+
+// 画面からのお願い → GameStore の処理（CALLS）の名前。* は列や絵の番号
+const ROUTES = {
+  "GET home": "home",
+  "GET gallery": "gallery",
+  "GET chain/*": "chain",
+  "POST chain/*/reserve": "reserve",
+  "POST chain/*/extend": "extend",
+  "POST chain/*/release": "release",
+  "POST post": "post",
+  "POST notice/*": "readNotice",
+  "POST pic/*/hide": "hide",
+  "POST pic/*/report": "report",
+  "PATCH me": "setName",
+  "POST logout": "logout",
+  "DELETE me": "deleteMe",
+  "POST pic/*/ban": "ban",
+  "POST pic/*/restore": "restore",
+  "POST chain/*/feature": "feature",
+  "DELETE chain/*": "deleteChain",
+};
 
 async function auth(request, env, url, game, step) {
   if (!googleEnabled(env)) return redirect("/?auth=off");
@@ -92,63 +108,38 @@ export async function handle(request, env) {
     return auth(request, env, url, game, action);
   }
 
+  // 一覧の小さい絵。だれが見ても同じ中身で、?v= が変わると読み直されるので、ブラウザに取っておいてもらう
+  if (method === "GET" && area === "thumbs" && id && !action) {
+    const t = await game.thumbs(id);
+    if (!t) return fail("この列は見つからなかったよ", 404);
+    const res = json(t);
+    res.headers.set("cache-control", "private, max-age=86400");
+    return res;
+  }
+
+  const name = ROUTES[`${method} ${[area, id && "*", action].filter(Boolean).join("/")}`];
+  if (!name) return fail("見つかりません", 404);
+
   const token = getCookie(request, SESSION_COOKIE);
-  const user = token ? await game.session(token) : null;
-  const admin = isAdmin(env, user);
-  const rawWho = getCookie(request, WHO_COOKIE);
-  const who = rawWho ? await sha256Hex(rawWho) : null;
-  const me = { who, user, admin };
-  const route = `${method} ${[area, id && "*", action].filter(Boolean).join("/")}`;
-
-  // ---------- だれでも ----------
-  switch (route) {
-    case "GET home":
-      return json({ ...(await game.home(me)), me: user && { id: user.id, name: user.name, admin, isNew: !user.welcomed }, loginReady: googleEnabled(env) });
-    case "GET gallery":
-      return json(await game.gallery(url.searchParams.get("before")));
-    case "GET chain/*": {
-      const c = await game.chain(id, me);
-      return c ? json(c) : fail("この列は見つからなかったよ", 404);
-    }
-    case "POST chain/*/reserve": {
-      const fresh = who ? null : randomToken(18);
-      const ip = request.headers.get("cf-connecting-ip");
-      const r = await game.reserve(id, { ...me, who: who || (await sha256Hex(fresh)), ip: ip ? await sha256Hex(`ip:${ip}`) : null });
-      return reply(r, fresh ? [cookie(WHO_COOKIE, fresh, url, 365 * DAY)] : []);
-    }
-    case "POST chain/*/extend":
-      return reply(await game.extend(id, who));
-    case "POST chain/*/release":
-      return reply(await game.release(id, who));
+  let args = { id, before: url.searchParams.get("before") };
+  if (["post", "setName", "feature"].includes(name)) {
+    const body = await readJson(request);
+    if (!body) return fail("うまく読み取れなかったよ。絵を細かく描きこみすぎると、送れないことがあるよ");
+    args = { ...body, id };
   }
+  if (name === "logout") args.token = token;
 
-  // ---------- ログインした人だけ ----------
-  if (!user) return fail("ログインしてください", 401);
-  switch (route) {
-    case "POST post": {
-      const body = await readJson(request);
-      if (!body) return fail("絵を読み取れなかったよ。細かく描きこみすぎると送れないことがあるよ");
-      const { chain, last, strokes, guess, answer, name } = body;
-      return reply(await game.post({ ...me, chain, last, strokes, guess, answer, name }));
-    }
-    case "POST notice/*":
-      return reply(await game.readNotice(user.id, id));
-    case "POST pic/*/hide":
-      return reply(await game.hide(id, me));
-    case "POST pic/*/report":
-      return reply(await game.report(id, user));
-    case "POST pic/*/ban":
-      return admin ? reply(await game.ban(id, user.id)) : fail("管理人だけが使えます", 403);
-    case "DELETE chain/*":
-      return admin ? reply(await game.deleteChain(id)) : fail("管理人だけが使えます", 403);
-    case "POST logout":
-      await game.logout(token);
-      return json({ ok: true }, 200, [cookie(SESSION_COOKIE, "", url, 0)]);
-    case "PATCH me":
-      return reply(await game.setName(user.id, (await readJson(request))?.name));
-    case "DELETE me":
-      await game.deleteUser(user.id);
-      return json({ ok: true }, 200, [cookie(SESSION_COOKIE, "", url, 0)]);
+  const cookies = [];
+  let rawWho = getCookie(request, WHO_COOKIE);
+  if (name === "reserve" && !rawWho) {
+    rawWho = randomToken(18);
+    cookies.push(cookie(WHO_COOKIE, rawWho, url, 365 * DAY));
   }
-  return fail("見つかりません", 404);
+  const ip = name === "reserve" && request.headers.get("cf-connecting-ip");
+  const from = { token, who: rawWho ? await sha256Hex(rawWho) : null, ip: ip ? await sha256Hex(`ip:${ip}`) : null, admins: adminIds(env) };
+
+  const { status, out } = await game.call(name, from, args);
+  if (name === "home") out.loginReady = googleEnabled(env);
+  if (["logout", "deleteMe"].includes(name) && !out.error) cookies.push(cookie(SESSION_COOKIE, "", url, 0));
+  return json(out, status || (out.missing ? 404 : out.error ? 400 : 200), cookies);
 }

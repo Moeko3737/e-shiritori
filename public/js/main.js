@@ -4,6 +4,8 @@ import { loadChain, renderDone, renderHome, renderNew, renderOpen, stopReveal } 
 import { begin, closeDraw, currentTask, openDraw, setSession } from "./draw.js";
 
 let me = null;
+let first = null;
+let notices = new Set(); // まだ見ていない「完成したよ」
 
 function show(view) {
   for (const v of ["home", "chain", "draw"]) $(`#${v}`).hidden = v !== view;
@@ -17,6 +19,7 @@ async function refreshHome() {
     return null;
   }
   me = home.me;
+  notices = new Set(home.notices);
   setSession(home);
   $("#account").textContent = me ? me.name || "ななしさん" : "ログイン";
   return home;
@@ -25,7 +28,8 @@ async function refreshHome() {
 async function route() {
   stopReveal();
   closeDraw();
-  const [, view, id] = location.hash.split("/");
+  const [, view, id, how] = location.hash.split("/");
+  if (view) first = null;
   if (view === "draw") {
     if (!currentTask()) return void (location.hash = "#/");
     show("draw");
@@ -37,20 +41,21 @@ async function route() {
     return scrollTo(0, 0);
   }
   if (view === "c" && id) {
-    const c = await loadChain(id, true);
+    const c = await loadChain(id);
     if (c.error) {
       toast(c.error);
       return void (location.hash = "#/");
     }
     show("chain");
     if (c.done) {
-      renderDone(c, me, route);
-      if (me) api("POST", `notice/${id}`);
+      renderDone(c, me, route, how === "play");
+      if (notices.delete(id)) api("POST", `notice/${id}`);
     } else renderOpen(c, me, () => begin(c.id), route);
     return scrollTo(0, 0);
   }
   show("home");
-  const home = await refreshHome();
+  const home = first || (await refreshHome()); // 開いた直後は、もう読んである
+  first = null;
   if (!home) return;
   renderHome(home, currentTask(), () => (location.hash = "#/draw"));
   if (me?.isNew && !document.querySelector("dialog[open]")) openMe(true);
@@ -110,7 +115,7 @@ if (why) {
   history.replaceState(null, "", `/${location.hash}`);
   toast({ cancel: "ログインをやめたよ", banned: "このアカウントは利用できません", off: "ログインの準備がまだできていないよ" }[why] || "ログインがうまくいかなかったよ。もう一度試してね");
 }
-await refreshHome();
+first = await refreshHome();
 if (currentTask()?.posting) history.replaceState(null, "", "#/draw"); // 投稿のとちゅうでログインしに行っていた人
 addEventListener("hashchange", route);
 route();

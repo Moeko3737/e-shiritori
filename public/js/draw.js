@@ -30,7 +30,7 @@ export async function begin(chain) {
   if (chain) {
     const r = await api("POST", `chain/${chain}/reserve`);
     if (r.error) return void toast(r.error);
-    c = await loadChain(chain, true);
+    c = await loadChain(chain);
     if (c.error) return void toast(c.error);
   }
   const same = task && task.chain === chain;
@@ -154,6 +154,9 @@ function words() {
     task.pos > 1 && /^[ぁ-ゖ]/.test(g) ? `「${lastKana(g)}」から始まる言葉` : "",
     task.pos === GOAL ? "8人目だけ「ん」で終わってもOK！" : "「ん」で終わらない言葉",
   ].filter(Boolean).join("。");
+  // 「ー」や小さい字で終わる言葉は、次が何から始まるのか迷いやすい
+  const a = toHira(task.answer);
+  $("#next-tip").textContent = task.pos < GOAL && /[ぁぃぅぇぉっゃゅょゎー]$/.test(a) && /^[ぁ-ゖ][ぁ-ゖー]*$/.test(a) ? `「${a}」の次の人は、「${lastKana(a)}」から始まる言葉になるよ` : "";
 }
 for (const id of ["#guess", "#answer", "#name"]) $(id).oninput = words;
 
