@@ -106,6 +106,18 @@ $("#delete-me").onclick = async () => {
 
 for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
 
+// 絵の「⋯」メニュー：外を押したとき、中のどれかを押したとき、Esc で閉じる。開くのは一度に1つだけ
+function closeMenus(except) {
+  for (const m of document.querySelectorAll(".menu[open]")) if (m !== except) m.open = false;
+}
+document.addEventListener("click", (e) => closeMenus(e.target.closest(".menu button") ? null : e.target.closest(".menu")));
+document.addEventListener("keydown", (e) => {
+  const m = e.key === "Escape" && document.querySelector(".menu[open]");
+  if (!m) return;
+  m.open = false;
+  m.querySelector("summary").focus();
+});
+
 // ---------- はじまり ----------
 // アプリの中のブラウザでは Google ログインが使えないことがある
 $("#in-app").hidden = !/Line\/|FBAN|FBAV|Instagram|Twitter|Slack/i.test(navigator.userAgent);
