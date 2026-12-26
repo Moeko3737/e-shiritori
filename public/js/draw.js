@@ -6,6 +6,7 @@ import { hasInk } from "./strokes.js";
 import { nextHint } from "./hints.js";
 import { GOAL, checkWords, lastKana, toHira } from "./word.js";
 import { loadChain, picture } from "./views.js";
+import { reconnect } from "./live.js";
 
 // いま取り組んでいる1枚。{ chain, last, pos, until, canExtend, guess, answer, name, posting }
 // ログインで画面が切りかわっても続けられるように、端末に残しておく
@@ -24,12 +25,23 @@ function setTask(t) {
 const patch = (p) => setTask({ ...task, ...p });
 
 // 描き始める。chain がなければ新しい列
+let starting = false;
+export const isStarting = () => starting;
 export async function begin(chain) {
+  starting = true; // 自分の予約の知らせで、画面を読み直さないように
+  try {
+    await start(chain);
+  } finally {
+    setTimeout(() => (starting = false), 1500);
+  }
+}
+async function start(chain) {
   if (task && (task.chain || null) === (chain || null) && !chain) return void (location.hash = "#/draw");
   let c = null;
   if (chain) {
     const r = await api("POST", `chain/${chain}/reserve`);
     if (r.error) return void toast(r.error);
+    if (r.fresh) reconnect();
     c = await loadChain(chain);
     if (c.error) return void toast(c.error);
   }

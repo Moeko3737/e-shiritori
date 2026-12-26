@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { handle } from "../src/app.js";
 import { GameStore, RULES } from "../src/game-store.js";
 import { checkWords, connects, toHira } from "../public/js/word.js";
+import { Live } from "../src/live.js";
 import { fakeSql } from "./fakes.js";
 
 const ORIGIN = "https://e.example";
@@ -293,7 +294,7 @@ test("同時に「描く」を押しても、予約できるのは1人だけ。�
   assert.equal(tries.filter((r) => r.body.ok).length, 1);
   for (const [i, id] of ids.entries()) await w.person(`6.6.6.${i}`)("POST", `/api/chain/${id}/reserve`);
   const h = (await ps[6]("GET", "/api/home")).body;
-  assert.deepEqual([h.open.every((c) => c.busy), h.startBlock], [true, null]);
+  assert.deepEqual([h.open.every((c) => c.busy), h.crowded], [true, null]);
 });
 
 test("通報で消えた絵は管理人が戻せる。本人が引っこめた絵は戻せない。一覧の版も変わる", async () => {
@@ -319,4 +320,40 @@ test("通報で消えた絵は管理人が戻せる。本人が引っこめた�
   await ps[0]("POST", `/api/pic/${a.id}/restore`);
   await ps[4]("POST", `/api/pic/${a.id}/report`); // 前の通報は数え直し
   assert.equal((await card(ps[4])).v, "3-1");
+});
+
+test("その場で知らせる：描き始め・投稿・時間切れ・完成。人ごとに見え方を合わせ、ほかの人の番号はもらさない", async () => {
+  const w = world();
+  const ps = await people(w, 9);
+  const sockets = [];
+  const ctx = { alarm: null, storage: { setAlarm: (t) => (ctx.alarm = t) }, getWebSockets: () => sockets, acceptWebSocket: (ws) => sockets.push(ws) };
+  const live = new Live(ctx, w.store);
+  const watch = async (who, sub) => {
+    const got = [];
+    const ws = { send: (m) => got.push(JSON.parse(m)), serializeAttachment: (a) => (ws.a = a), deserializeAttachment: () => ws.a };
+    live.accept(ws, { who, user: sub && w.store.first("SELECT id FROM users WHERE google_sub = ?", sub).id });
+    return got;
+  };
+  const tick = () => (live.announce(), live.schedule());
+  const id = (await draw(ps[0], null, WORDS[0])).body.chain;
+  const guest = await watch(null, null);
+  const starter = await watch(null, "sub-0");
+  tick();
+  assert.deepEqual([guest.at(-1).open[0].joined, starter.at(-1).open[0].joined], [false, true]);
+
+  await ps[1]("POST", `/api/chain/${id}/reserve`);
+  tick();
+  assert.equal(guest.at(-1).open[0].busy, true);
+  const n = guest.length;
+  tick(); // 変わっていなければ送らない
+  assert.equal(guest.length, n);
+  assert.equal(ctx.alarm, w.clock.t + RULES.reserve + 500);
+  w.clock.t = ctx.alarm;
+  live.alarm();
+  assert.equal(guest.at(-1).open[0].busy, false);
+
+  for (let i = 1; i < 8; i++) await draw(ps[i], id, WORDS[i], "");
+  tick();
+  assert.deepEqual([guest.at(-1).open, guest.at(-1).gallery[0].id, guest.at(-1).notices, starter.at(-1).notices], [[], id, [], [id]]);
+  assert.ok(!/who|members|user|りんご/.test(JSON.stringify([guest, starter])));
 });

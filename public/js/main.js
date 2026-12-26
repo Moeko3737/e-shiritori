@@ -1,10 +1,13 @@
 // 画面の切りかえと、最初の読みこみ
 import { $, api, ask, toast } from "./util.js";
 import { loadChain, renderDone, renderHome, renderNew, renderOpen, stopReveal } from "./views.js";
-import { begin, closeDraw, currentTask, openDraw, setSession } from "./draw.js";
+import { startLive } from "./live.js";
+import { begin, closeDraw, isStarting, currentTask, openDraw, setSession } from "./draw.js";
 
 let me = null;
 let first = null;
+let home = null; // いまの一覧
+let seen = ""; // 列のページで見ている中身の版
 let notices = new Set(); // まだ見ていない「完成したよ」
 
 function show(view) {
@@ -25,7 +28,7 @@ async function refreshHome() {
   return home;
 }
 
-async function route() {
+async function route(stay) {
   stopReveal();
   closeDraw();
   const [, view, id] = location.hash.split("/");
@@ -47,18 +50,35 @@ async function route() {
       return void (location.hash = "#/");
     }
     show("chain");
+    seen = c.done ? "done" : `${c.count}-${c.pics.filter((p) => p.hidden).length} ${c.busy}`;
     if (c.done) {
       renderDone(c, me, route);
       if (notices.delete(id)) api("POST", `notice/${id}`);
     } else renderOpen(c, me, () => begin(c.id), route);
-    return scrollTo(0, 0);
+    return stay === true ? undefined : scrollTo(0, 0);
   }
   show("home");
-  const home = first || (await refreshHome()); // 開いた直後は、もう読んである
+  const got = first || (await refreshHome()); // 開いた直後は、もう読んである
   first = null;
-  if (!home) return;
+  if (!got) return;
+  home = got;
   renderHome(home, currentTask(), () => (location.hash = "#/draw"));
   if (me?.isNew && !document.querySelector("dialog[open]")) openMe(true);
+}
+
+// ---------- その場で変わる ----------
+// だれかが描き始めた・描き終わった・完成した。描いている最中の画面には何もしない
+function changed(news) {
+  if (home) home = { ...home, ...news, crowded: me?.admin ? null : news.crowded };
+  notices = new Set(news.notices);
+  if (home && !$("#home").hidden) return renderHome(home, currentTask(), () => (location.hash = "#/draw"), true);
+  const [, view, id] = location.hash.split("/");
+  if (view !== "c" || isStarting() || $("#chain").hidden || seen === "done" || document.querySelector("dialog[open]")) return;
+  const c = news.open.find((x) => x.id === id);
+  if (c && `${c.v} ${c.busy}` === seen) return;
+  const done = !c && news.gallery.some((x) => x.id === id);
+  toast(done ? "列が完成したよ！ 答え合わせが始まります" : !c ? "この列はなくなりました" : c.busy ? "だれかが続きを描き始めたよ" : seen.startsWith(`${c.v} `) ? "いま、続きを描けるようになったよ" : "列に変化があったよ");
+  route(true);
 }
 
 // ---------- アカウント ----------
@@ -129,7 +149,8 @@ if (why) {
 }
 first = await refreshHome();
 if (currentTask()?.posting) history.replaceState(null, "", "#/draw"); // 投稿のとちゅうでログインしに行っていた人
-addEventListener("hashchange", route);
+addEventListener("hashchange", () => route());
 route();
 // ほかの人が続きを描いているかもしれないので、戻ってきたら読み直す
 document.addEventListener("visibilitychange", () => !document.hidden && !$("#home").hidden && route());
+startLive({ onChange: changed, onBack: () => !$("#home").hidden && route() });

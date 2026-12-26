@@ -76,30 +76,58 @@ function doneCard(c) {
   return h("li", {}, card);
 }
 
-export function renderHome(home, task, resume) {
+// 変わったカードだけを作り直す（ほかの絵がちらつかないように）
+const kept = new Map();
+function cards(list, box, make, pop) {
+  const old = new Set([...box.children]);
+  const items = list.map((c) => {
+    const key = JSON.stringify(c);
+    const had = kept.get(c.id);
+    if (had?.key === key && old.has(had.li)) return had.li;
+    const li = make(c);
+    if (pop) li.classList.add("pop");
+    kept.set(c.id, { key, li });
+    return li;
+  });
+  // 並びも同じなら触らない（キーボードで選んでいるところを外さないため）
+  if (items.length !== box.children.length || items.some((li, i) => li !== box.children[i])) box.replaceChildren(...items);
+}
+
+// 一覧の中身。home は読みこんだとき、または変化を受け取ったときの状態
+export function updateLists(home, live = false) {
+  cards(home.open, $("#open"), openCard, live);
+  $("#open-empty").hidden = home.open.length > 0;
+  const full = home.open.length > 0 && home.open.every((c) => c.busy);
+  const block = home.crowded || home.tooSoon;
+  $("#start-block").textContent = !block ? "" : full ? "いまは、どの列もだれかが描いているところ。10分くらいで空くので、完成した列を見て待っててね" : block;
+  $("#start").classList.toggle("is-off", Boolean(block));
+  $("#start").setAttribute("href", block ? "#/" : "#/new");
+  // 「もっと見る」で足した古い列は残す
+  const first = home.gallery;
+  const ids = new Set(first.map((c) => c.id));
+  const oldest = first.at(-1)?.doneAt ?? 0;
+  shown = [...first, ...(live && first.length === 12 ? shown.filter((c) => !ids.has(c.id) && c.doneAt < oldest) : [])];
+  cards(shown, $("#gallery"), doneCard, live);
+  $("#gallery-empty").hidden = shown.length > 0;
+}
+let shown = [];
+
+export function renderHome(home, task, resume, live = false) {
   const bands = [];
   if (task) bands.push(h("button", { class: "band", type: "button", onclick: resume }, "✏️ 描きかけの絵があるよ", h("b", {}, "つづきを描く")));
   for (const id of home.notices) bands.push(h("a", { class: "band party", href: `#/c/${id}` }, "🎉 あなたが参加した列が完成したよ！", h("b", {}, "答え合わせ")));
   $("#bands").replaceChildren(...bands);
   $("#steps").hidden = Boolean(home.me);
 
-  $("#open").replaceChildren(...home.open.map(openCard));
-  $("#open-empty").hidden = home.open.length > 0;
-  const full = home.open.length > 0 && home.open.every((c) => c.busy);
-  $("#start-block").textContent = !home.startBlock ? "" : full ? "いまは、どの列もだれかが描いているところ。10分くらいで空くので、完成した列を見て待っててね" : home.startBlock;
-  $("#start").classList.toggle("is-off", Boolean(home.startBlock));
-  $("#start").setAttribute("href", home.startBlock ? "#/" : "#/new");
-
-  $("#gallery").replaceChildren(...home.gallery.map(doneCard));
-  $("#gallery-empty").hidden = home.gallery.length > 0;
+  updateLists(home, live);
+  if (live) return;
   const more = $("#gallery-more");
-  let last = home.gallery.at(-1);
   more.hidden = home.gallery.length < 12;
   more.onclick = async () => {
-    const r = await api("GET", `gallery?before=${last.doneAt}`);
+    const r = await api("GET", `gallery?before=${shown.at(-1).doneAt}`);
     if (r.error) return toast(r.error);
-    $("#gallery").append(...r.items.map(doneCard));
-    last = r.items.at(-1) || last;
+    shown = [...shown, ...r.items];
+    cards(shown, $("#gallery"), doneCard);
     more.hidden = r.items.length < 12;
   };
 }

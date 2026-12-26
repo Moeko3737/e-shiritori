@@ -51,6 +51,8 @@ const SUMMARY = `(SELECT COUNT(*) FROM pics p WHERE p.chain_id = c.id) AS count,
 // v は中身の版。絵が増えたり非表示になったりすると変わる
 const summary = (c) => ({ id: c.id, count: c.count, v: `${c.count}-${c.hides}`, joined: c.joined === 1 });
 
+const holder = (c, who) => ({ busy: Boolean(c.who) && c.who !== who, mine: Boolean(c.who) && c.who === who });
+
 // 画面から呼べるもの：[必要なログイン, 処理]
 const CALLS = {
   home: [null, (g, me) => ({ ...g.home(me), me: me.user && { id: me.user.id, name: me.user.name, admin: me.admin, isNew: !me.user.welcomed } })],
@@ -199,32 +201,68 @@ export class GameStore {
        FROM chains c LEFT JOIN reserves r ON r.chain_id = c.id
        WHERE c.done_at IS NULL ORDER BY count DESC, c.created_at`,
       userId
-    ).map((c) => ({ ...summary(c), busy: Boolean(c.who) && c.who !== who, mine: Boolean(c.who) && c.who === who }));
+    ).map((c) => ({ ...summary(c), ...holder(c, who) }));
   }
 
   // 新しい列を始められるか。だめなら理由
+  crowded() {
+    const free = this.first("SELECT COUNT(*) AS n FROM chains c WHERE c.done_at IS NULL AND NOT EXISTS (SELECT 1 FROM reserves r WHERE r.chain_id = c.id)").n;
+    return free >= RULES.freeMax ? "いまは続きを待っている列がたくさんあるよ。先に、どれかの続きを描いてね" : null;
+  }
+
+  tooSoon(user) {
+    if (!user) return null;
+    const n = this.first("SELECT COUNT(*) AS n FROM chains WHERE started_by = ? AND created_at > ?", user.id, this.now() - HOUR).n;
+    return n >= RULES.startsPerHour ? "新しい列を始められるのは、1時間に1回までだよ" : null;
+  }
+
   startBlock(user, admin) {
-    if (admin) return null;
-    const free = this.openChains(null).filter((c) => !c.busy).length;
-    if (free >= RULES.freeMax) return "いまは続きを待っている列がたくさんあるよ。先に、どれかの続きを描いてね";
-    if (user) {
-      const n = this.first("SELECT COUNT(*) AS n FROM chains WHERE started_by = ? AND created_at > ?", user.id, this.now() - HOUR).n;
-      if (n >= RULES.startsPerHour) return "新しい列を始められるのは、1時間に1回までだよ";
-    }
-    return null;
+    return admin ? null : this.crowded() || this.tooSoon(user);
   }
 
   home({ who, user, admin }) {
     this.sweep();
     return {
       open: this.openChains(who, user?.id),
-      startBlock: this.startBlock(user, admin),
+      crowded: admin ? null : this.crowded(),
+      tooSoon: admin ? null : this.tooSoon(user),
       gallery: this.gallery(null, user?.id).items,
-      notices: user ? this.rows("SELECT chain_id AS id FROM notices WHERE user_id = ?", user.id).map((n) => n.id) : [],
+      notices: this.notices(user?.id),
     };
   }
 
-  // 完成した列。新しい順に12件ずつ
+  notices(userId) {
+    return userId ? this.rows("SELECT chain_id AS id FROM notices WHERE user_id = ?", userId).map((n) => n.id) : [];
+  }
+
+  // ---------- その場で知らせる ----------
+  // 全員に共通の状態を1回だけ読み、liveFor で見ている人に合わせる
+  liveState() {
+    const open = this.rows(
+      `SELECT c.id, r.who, ${SUMMARY} FROM chains c LEFT JOIN reserves r ON r.chain_id = c.id
+       WHERE c.done_at IS NULL ORDER BY count DESC, c.created_at`,
+      null
+    );
+    const done = this.rows(`SELECT c.id, c.done_at AS doneAt, ${SUMMARY} FROM chains c WHERE c.done_at IS NOT NULL ORDER BY c.done_at DESC LIMIT 12`, null);
+    const members = {};
+    for (const { id } of [...open, ...done]) members[id] = this.rows("SELECT DISTINCT user_id AS u FROM pics WHERE chain_id = ?", id).map((r) => r.u);
+    return { open, done, members, crowded: this.crowded() };
+  }
+
+  liveFor({ open, done, members, crowded }, who, userId) {
+    const base = (c) => ({ ...summary(c), joined: Boolean(userId) && members[c.id].includes(userId) });
+    return {
+      open: open.map((c) => ({ ...base(c), ...holder(c, who) })),
+      gallery: done.map((c) => ({ ...base(c), doneAt: c.doneAt })),
+      crowded,
+      notices: this.notices(userId),
+    };
+  }
+
+  nextExpiry() {
+    return this.first("SELECT MIN(until) AS at FROM reserves").at;
+  }
+
   // 一覧用の小さい絵。だれが見ても同じ中身なので、画面側で取っておける
   thumbs(chainId) {
     const pics = this.rows("SELECT pos, hidden, strokes FROM pics WHERE chain_id = ? ORDER BY pos", String(chainId));

@@ -162,6 +162,8 @@ h2 { font-size: 19px; margin: 28px 0 12px; }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border-radius: 16px; background: var(--box); text-decoration: none; }
 .card { position: relative; }
 .joined { position: absolute; left: 16px; top: 16px; padding: 3px 10px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; }
+.pop .card { animation: pop .5s cubic-bezier(.3, 1.7, .5, 1); }
+@keyframes pop { from { transform: scale(.94); box-shadow: 0 0 0 6px #fff; } }
 .film { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
 .film li { aspect-ratio: 1; border-radius: 4px; }
 .film li:empty { border: 2px dashed #d9c98f; }

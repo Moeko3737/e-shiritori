@@ -116,6 +116,16 @@ export async function handle(request, env) {
     return res;
   }
 
+  // 列の変化を受け取る WebSocket
+  if (method === "GET" && area === "live" && !id) {
+    if (request.headers.get("upgrade") !== "websocket") return fail("WebSocket で接続してください", 426);
+    if (origin !== url.origin) return fail("このリクエストは受け付けられません", 403);
+    const headers = new Headers({ upgrade: "websocket", "x-token": getCookie(request, SESSION_COOKIE) || "" });
+    const raw = getCookie(request, WHO_COOKIE);
+    if (raw) headers.set("x-who", await sha256Hex(raw));
+    return game.fetch(new Request(url, { headers }));
+  }
+
   const name = ROUTES[`${method} ${[area, id && "*", action].filter(Boolean).join("/")}`];
   if (!name) return fail("見つかりません", 404);
 
@@ -138,6 +148,7 @@ export async function handle(request, env) {
   const from = { token, who: rawWho ? await sha256Hex(rawWho) : null, ip: ip ? await sha256Hex(`ip:${ip}`) : null, admins: adminIds(env) };
 
   const { status, out } = await game.call(name, from, args);
+  if (cookies.length && !out.error) out.fresh = true; // 予約の番号を新しく付けた
   if (name === "home") out.loginReady = googleEnabled(env);
   if (["logout", "deleteMe"].includes(name) && !out.error) cookies.push(cookie(SESSION_COOKIE, "", url, 0));
   return json(out, status || (out.missing ? 404 : out.error ? 400 : 200), cookies);
