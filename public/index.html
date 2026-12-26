@@ -34,7 +34,6 @@
       <li>最後の絵を当てて、続きを描く</li>
       <li>投稿する（ここだけ Google ログイン。描いた絵は消えないよ）</li>
     </ol>
-    <a id="watch" class="watch" hidden>▶ まずは、答え合わせを見てみる</a>
     <div id="bands"></div>
     <section aria-labelledby="open-title">
       <h2 id="open-title">続きを待っている列</h2>
@@ -66,6 +65,7 @@
     <header>
       <button id="quit" class="pill" type="button">やめる</button>
       <div id="strip" role="group" aria-label="これまでの絵"></div>
+      <button id="rule" class="pill" type="button">ルール</button>
       <button id="hint" class="pill" type="button">💡 お題のヒント</button>
       <button id="time" class="pill" type="button" hidden></button>
     </header>
@@ -117,6 +117,17 @@
     <div class="row"><button class="tool" type="button" data-close>とじる</button></div>
   </dialog>
 
+  <dialog id="kana" aria-labelledby="kana-title">
+    <h2 id="kana-title">つなぎ方のルール</h2>
+    <ul class="kana">
+      <li><b>「ー」で終わったら、その前の文字から</b><span>こーひ<em>ー</em> → <i>ひ</i>まわり</span></li>
+      <li><b>小さい字で終わったら、大きくして</b><span>でんし<em>ゃ</em> → <i>や</i>かん</span></li>
+      <li><b>「゛」「゜」は、そのまま</b><span>りん<i>ご</i> → <i>ご</i>りら</span></li>
+      <li><b>「ん」で終わっていいのは、8人目だけ</b></li>
+    </ul>
+    <div class="row"><button class="tool" type="button" data-close>とじる</button></div>
+  </dialog>
+
   <dialog id="look" aria-labelledby="look-title">
     <h2 id="look-title"></h2>
     <div id="look-body"></div>
@@ -135,7 +146,7 @@
         <div id="guess-pic"></div>
         <label>前の絵は、何だと思った？
           <input id="guess" maxlength="30" autocomplete="off" placeholder="ひらがなで">
-          <small>わからなければ、空のままでOK</small>
+          <small id="guess-tip"></small>
         </label>
       </div>
       <label>あなたが描いたのは？

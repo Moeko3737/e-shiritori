@@ -13,6 +13,9 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+// 画面の中身を入れかえる（null は飛ばす）
+export const fill = (el, ...children) => el.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+
 export async function api(method, path, body) {
   try {
     const res = await fetch(`/api/${path}`, { method, headers: body && { "content-type": "application/json" }, body: body && JSON.stringify(body) });

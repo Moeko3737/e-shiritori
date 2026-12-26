@@ -1,5 +1,5 @@
 // 見る画面：トップ、列のページ、答え合わせ
-import { $, h, api, ask, memo, toast } from "./util.js";
+import { $, h, api, fill, ask, memo, toast } from "./util.js";
 import { drawPicture } from "./picture.js";
 import { GOAL } from "./word.js";
 import { playReveal, showAll, stopReveal } from "./reveal.js";
@@ -82,8 +82,6 @@ export function renderHome(home, task, resume) {
   for (const id of home.notices) bands.push(h("a", { class: "band party", href: `#/c/${id}` }, "🎉 あなたが参加した列が完成したよ！", h("b", {}, "答え合わせ")));
   $("#bands").replaceChildren(...bands);
   $("#steps").hidden = Boolean(home.me);
-  $("#watch").hidden = !home.featured;
-  if (home.featured) $("#watch").href = `#/c/${home.featured}/play`;
 
   $("#open").replaceChildren(...home.open.map(openCard));
   $("#open-empty").hidden = home.open.length > 0;
@@ -137,27 +135,17 @@ function deleteButton(c, me) {
   return h("button", { type: "button", class: "quiet", onclick: run }, "管理人：この列を消す");
 }
 
-// 管理人だけ：トップの「まずは見てみる」で見せる列にする
-function featureButton(c, me, reload) {
-  if (!me?.admin) return null;
-  const run = async () => {
-    const r = await api("POST", `chain/${c.id}/feature`, { on: !c.featured });
-    toast(r.error || (c.featured ? "おすすめをやめました" : "トップのおすすめにしました"));
-    if (!r.error) reload();
-  };
-  return h("button", { type: "button", class: "quiet", onclick: run }, c.featured ? "管理人：トップのおすすめをやめる" : "管理人：トップのおすすめにする");
-}
-
 // ---------- つなぎ中の列 ----------
 export function renderOpen(c, me, start, reload) {
   const last = c.pics.at(-1);
   const old = c.pics.slice(0, -1);
-  $("#chain").replaceChildren(
+  fill($("#chain"), 
     h("h2", {}, `${c.count + 1}人目をぼしゅう中`),
     h("p", { class: "lead" }, "これまでの絵を見て、最後の絵の名前を当ててね。答えは、完成するまでひみつ。"),
     old.length ? h("ol", { class: "past" }, old.map((p) => h("li", {}, picture(p, 400), h("span", { class: "num" }, p.pos), picMenu(p, me, reload)))) : null,
     h("div", { class: "latest" }, picture(last, 1000), h("span", { class: "num" }, last.pos), picMenu(last, me, reload)),
     h("p", { class: "ask" }, last.hidden ? "最後の絵は非表示になっています。それまでの絵から想像して続けてね" : "この絵は、なんだろう？"),
+    h("section", { class: "kana-box" }, h("h3", {}, "つなぎ方のルール"), $("#kana .kana").cloneNode(true)),
     c.busy
       ? h("p", { class: "wait" }, "いま、ほかの人が続きを描いているよ。少し待つか、別の列を見てみてね")
       : last.mine && !me?.admin
@@ -169,7 +157,7 @@ export function renderOpen(c, me, start, reload) {
 }
 
 export function renderNew(start) {
-  $("#chain").replaceChildren(
+  fill($("#chain"), 
     h("h2", {}, "新しい列を始める"),
     h("p", { class: "lead" }, "すきなものを1つ描いてね。そこから、みんながしりとりをつないでくれるよ。「ん」で終わるものはなし。"),
     startBox(start, "1枚目を描く"),
@@ -209,7 +197,7 @@ function redPen(ok) {
   return svg;
 }
 
-export function renderDone(c, me, reload, play = false) {
+export function renderDone(c, me, reload) {
   stopReveal();
   const joins = c.pics.slice(1);
   const ok = joins.filter((p) => p.ok).length;
@@ -243,7 +231,7 @@ export function renderDone(c, me, reload, play = false) {
     h("a", { class: "go", href: "#/" }, "ほかの列も見る")
   );
   const again = h("button", { type: "button", class: "tool again" }, "▶ もう一度、最初から見る");
-  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end, ...[featureButton(c, me, reload), deleteButton(c, me)].filter(Boolean));
+  fill($("#chain"), h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end, deleteButton(c, me));
 
   // はじめて見る列は1枚ずつ、2回目からは全部見せる
   const key = "es-seen";
@@ -252,7 +240,7 @@ export function renderDone(c, me, reload, play = false) {
   const finish = () => memo.set(key, [c.id, ...before.filter((x) => x !== c.id)].slice(0, 200));
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   again.onclick = () => playReveal(show, finish);
-  if (calm || (before.includes(c.id) && !play)) {
+  if (calm || before.includes(c.id)) {
     showAll(show);
     again.hidden = calm;
     finish();

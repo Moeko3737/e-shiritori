@@ -66,7 +66,6 @@ const ROUTES = {
   "DELETE me": "deleteMe",
   "POST pic/*/ban": "ban",
   "POST pic/*/restore": "restore",
-  "POST chain/*/feature": "feature",
   "DELETE chain/*": "deleteChain",
 };
 
@@ -122,7 +121,7 @@ export async function handle(request, env) {
 
   const token = getCookie(request, SESSION_COOKIE);
   let args = { id, before: url.searchParams.get("before") };
-  if (["post", "setName", "feature"].includes(name)) {
+  if (["post", "setName"].includes(name)) {
     const body = await readJson(request);
     if (!body) return fail("うまく読み取れなかったよ。絵を細かく描きこみすぎると、送れないことがあるよ");
     args = { ...body, id };

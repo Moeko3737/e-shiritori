@@ -320,24 +320,3 @@ test("通報で消えた絵は管理人が戻せる。本人が引っこめた�
   await ps[4]("POST", `/api/pic/${a.id}/report`); // 前の通報は数え直し
   assert.equal((await card(ps[4])).v, "3-1");
 });
-
-test("まずは見てみる：管理人のおすすめ。なければ、いちばん新しい完成した列", async () => {
-  const w = world();
-  const ps = await people(w, 9);
-  const full = async () => {
-    const id = (await draw(ps[0], null, WORDS[0])).body.chain;
-    for (let i = 1; i < 8; i++) await draw(ps[i], id, WORDS[i], "");
-    w.clock.t += 61 * MIN;
-    return id;
-  };
-  const top = async () => (await ps[8]("GET", "/api/home")).body.featured;
-  assert.equal(await top(), undefined);
-  const [x, y] = [await full(), await full()];
-  assert.equal(await top(), y);
-  assert.equal((await ps[1]("POST", `/api/chain/${x}/feature`, { on: true })).status, 403);
-  w.env.ADMIN_IDS = (await ps[8]("GET", "/api/home")).body.me.id;
-  await ps[8]("POST", `/api/chain/${x}/feature`, { on: true });
-  assert.equal(await top(), x);
-  await ps[8]("POST", `/api/chain/${x}/feature`, { on: false });
-  assert.equal(await top(), y);
-});

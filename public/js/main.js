@@ -28,7 +28,7 @@ async function refreshHome() {
 async function route() {
   stopReveal();
   closeDraw();
-  const [, view, id, how] = location.hash.split("/");
+  const [, view, id] = location.hash.split("/");
   if (view) first = null;
   if (view === "draw") {
     if (!currentTask()) return void (location.hash = "#/");
@@ -48,7 +48,7 @@ async function route() {
     }
     show("chain");
     if (c.done) {
-      renderDone(c, me, route, how === "play");
+      renderDone(c, me, route);
       if (notices.delete(id)) api("POST", `notice/${id}`);
     } else renderOpen(c, me, () => begin(c.id), route);
     return scrollTo(0, 0);

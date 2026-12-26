@@ -111,6 +111,8 @@ $("#hint").onclick = () => {
   $("#hint").textContent = `💡 ${hint}`;
   $("#hint").title = "押すと別のお題になります";
 };
+$("#rule").onclick = () => $("#kana").showModal();
+$("#kana").onclick = (e) => e.target === $("#kana") && $("#kana").close();
 $("#quit").onclick = async () => {
   if (hasInk(pad.strokes()) && (await ask("描くのをやめる？ 絵は、次に描くときに使えるよ。", "やめる", "つづける")) !== 0) return;
   if (task?.chain) await api("POST", `chain/${task.chain}/release`);
@@ -150,8 +152,10 @@ const showError = (t) => ($("#post-error").textContent = t);
 function words() {
   patch({ guess: $("#guess").value, answer: $("#answer").value, name: $("#name").value });
   const g = toHira(task.guess);
+  const kana = /^[ぁ-ゖ][ぁ-ゖー]*$/.test(g);
+  $("#guess-tip").textContent = kana && /[ぁぃぅぇぉっゃゅょゎー]$/.test(g) ? `${g.endsWith("ー") ? "「ー」で終わるから、その前の文字の" : "小さい字で終わるから、大きくして"}「${lastKana(g)}」でつなぐよ` : kana ? "" : "わからなければ、空のままでOK";
   $("#answer-tip").textContent = [
-    task.pos > 1 && /^[ぁ-ゖ]/.test(g) ? `「${lastKana(g)}」から始まる言葉` : "",
+    task.pos > 1 && kana ? `「${lastKana(g)}」から始まる言葉` : "",
     task.pos === GOAL ? "8人目だけ「ん」で終わってもOK！" : "「ん」で終わらない言葉",
   ].filter(Boolean).join("。");
   // 「ー」や小さい字で終わる言葉は、次が何から始まるのか迷いやすい

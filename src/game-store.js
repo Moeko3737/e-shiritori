@@ -68,7 +68,6 @@ const CALLS = {
   deleteMe: ["user", (g, me) => g.deleteUser(me.user.id)],
   ban: ["admin", (g, me, { id }) => g.ban(id, me.user.id)],
   restore: ["admin", (g, me, { id }) => g.restore(id)],
-  feature: ["admin", (g, me, { id, on }) => g.setFeatured(id, Boolean(on))],
   deleteChain: ["admin", (g, me, { id }) => g.deleteChain(id)],
 };
 
@@ -100,12 +99,9 @@ export class GameStore {
     ])
       sql.exec(q);
     // あとから足した列（すでにあれば何もしない）。welcomed: はじめての名前の設定がすんだか
-    // featured_at: 管理人が「おすすめ」にした日時
-    for (const q of ["ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0", "ALTER TABLE chains ADD COLUMN featured_at INTEGER"]) {
-      try {
-        sql.exec(q);
-      } catch {}
-    }
+    try {
+      sql.exec("ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0");
+    } catch {}
     sql.exec("CREATE INDEX IF NOT EXISTS chains_done ON chains(done_at)");
   }
 
@@ -224,25 +220,11 @@ export class GameStore {
       open: this.openChains(who, user?.id),
       startBlock: this.startBlock(user, admin),
       gallery: this.gallery(null, user?.id).items,
-      featured: this.featured(),
       notices: user ? this.rows("SELECT chain_id AS id FROM notices WHERE user_id = ?", user.id).map((n) => n.id) : [],
     };
   }
 
   // 完成した列。新しい順に12件ずつ
-  // 「まずは見てみる」で見せる列：管理人のおすすめ。なければ、いちばん新しい8枚そろった列
-  featured() {
-    return (
-      this.first("SELECT id FROM chains WHERE done_at IS NOT NULL AND featured_at IS NOT NULL ORDER BY featured_at DESC LIMIT 1") ||
-      this.first("SELECT id FROM chains WHERE done_at IS NOT NULL AND how = 'full' ORDER BY done_at DESC LIMIT 1")
-    )?.id;
-  }
-
-  setFeatured(chainId, on) {
-    this.sql.exec("UPDATE chains SET featured_at = NULL");
-    if (on) this.sql.exec("UPDATE chains SET featured_at = ? WHERE id = ? AND done_at IS NOT NULL", this.now(), String(chainId));
-  }
-
   // 一覧用の小さい絵。だれが見ても同じ中身なので、画面側で取っておける
   thumbs(chainId) {
     const pics = this.rows("SELECT pos, hidden, strokes FROM pics WHERE chain_id = ? ORDER BY pos", String(chainId));
@@ -271,7 +253,6 @@ export class GameStore {
       id: c.id,
       done,
       how: c.how,
-      featured: admin ? c.featured_at !== null : undefined,
       count: pics.length,
       busy: Boolean(r) && r.who !== who,
       until: r && r.who === who ? r.until : null,

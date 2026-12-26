@@ -86,6 +86,17 @@ dialog p { font-size: 13px; line-height: 1.7; }
 .layer-pick[aria-pressed="true"] { border-color: var(--ink); background: #fff; }
 .is-hidden .layer-pick { opacity: .4; }
 
+/* つなぎ方のルール */
+.kana { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
+.kana b { font-weight: 400; }
+.kana li:last-child b { font-weight: 700; }
+.kana span { display: block; font-size: 17px; font-weight: 700; }
+.kana em { font-style: normal; opacity: .45; }
+.kana i { font-style: normal; color: #d3222a; }
+#kana .row { margin-top: 16px; }
+.kana-box { margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; background: var(--box); }
+.kana-box h3 { margin: 0 0 8px; font-size: 15px; }
+
 /* もっと色 */
 #more { background: conic-gradient(#e5383b, #ffd021, #8fce3f, #62c6f2, #2b62d9, #8a4fd0, #ff8fb4, #e5383b); }
 #more.is-custom { background: radial-gradient(circle, var(--c) 0 52%, #fff 53% 60%, transparent 61%), conic-gradient(#e5383b, #ffd021, #8fce3f, #62c6f2, #2b62d9, #8a4fd0, #ff8fb4, #e5383b); }
@@ -136,8 +147,6 @@ h2 { font-size: 19px; margin: 28px 0 12px; }
 #steps { list-style: none; counter-reset: s; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; font-size: 15px; line-height: 1.5; }
 #steps li { counter-increment: s; display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; }
 #steps li::before { content: counter(s); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 14px; font-weight: 800; }
-.watch { display: grid; place-items: center; min-height: 54px; margin-bottom: 14px; padding: 0 20px; border-radius: 14px; background: #fff; font-size: 16px; font-weight: 800; text-decoration: none; }
-@media (min-width: 761px) { .watch { width: fit-content; } }
 #bands { display: grid; gap: 8px; }
 .band { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border: none; border-radius: 14px; background: var(--box); font-size: 15px; text-align: left; text-decoration: none; }
 .band b { flex: none; padding: 11px 16px; border-radius: 12px; background: var(--ink); color: #fff; }
@@ -273,6 +282,7 @@ label small:empty { display: none; }
 .error:empty { display: none; }
 #ask-text { font-size: 16px; line-height: 1.7; margin-bottom: 16px; }
 #ask-buttons { display: grid; gap: 8px; }
+#draw .pill { padding-inline: 11px; font-size: 13px; }
 #look .row { margin-top: 12px; }
 #me-form .go { font-size: 15px; }
 #me-more { margin-top: 20px; padding-top: 6px; border-top: 2px solid #e6dbb4; }
