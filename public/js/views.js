@@ -2,6 +2,9 @@
 import { $, h, api, ask, memo, toast } from "./util.js";
 import { drawPicture } from "./picture.js";
 import { GOAL } from "./word.js";
+import { playReveal, showAll, stopReveal } from "./reveal.js";
+
+export { stopReveal };
 
 // ---------- 絵の部品 ----------
 export function picture(p, px, label) {
@@ -28,7 +31,7 @@ const seen = new IntersectionObserver((es) => {
 }, { rootMargin: "200px" });
 
 // 8つのマス。描かれた分だけ絵が入り、残りは点線
-function film(count, chain) {
+export function film(count, chain) {
   const slots = chain?.done ? count : GOAL;
   return h("ol", { class: "film", "aria-hidden": "true" }, Array.from({ length: slots }, (_, i) => h("li", {}, chain?.pics?.[i] ? picture(chain.pics[i], 120) : i < count ? h("div", { class: "paper" }) : null)));
 }
@@ -148,85 +151,74 @@ function startBox(start, label) {
 }
 
 // ---------- 答え合わせ ----------
-let playing = 0;
-export function stopReveal() {
-  clearTimeout(playing);
+// 「りんご」の最後の「ご」と、「ごりら」の最初の「ご」に色をつける
+function letters(word, first, last) {
+  const end = word.replace(/ー+$/, "").length - 1;
+  return h("b", { "aria-label": word }, [...word].map((c, i) => h("i", { "aria-hidden": "true", class: (last && i === end) || (first && i === 0) ? "join" : "", style: `--i:${i}` }, c)));
+}
+
+// 赤ペンの まる・ばつ
+function redPen(ok) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("class", `pen ${ok ? "ok" : "ng"}`);
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ok ? ["M58 9C28 4 7 25 9 53c2 26 24 41 48 36 26-5 38-28 32-50C84 19 66 8 44 13"] : ["M17 15C38 36 60 60 86 86", "M85 13C64 37 40 62 14 88"]) {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("pathLength", "1");
+    svg.append(p);
+  }
+  return svg;
 }
 
 export function renderDone(c, me, reload) {
   stopReveal();
-  const links = c.pics.slice(1);
-  const ok = links.filter((p) => p.ok).length;
-  const steps = [];
-  const add = (el) => (steps.push(el), el);
+  const joins = c.pics.slice(1);
+  const ok = joins.filter((p) => p.ok).length;
+  const perfect = joins.length > 0 && ok === joins.length;
 
-  const list = h(
-    "ol",
-    { class: "reveal" },
-    c.pics.map((p, i) => {
-      const prev = c.pics[i - 1];
-      const link =
-        prev &&
-        add(
-          h(
-            "div",
-            { class: `link ${p.ok ? "ok" : "ng"}` },
-            p.guess === undefined ? null : h("p", { class: "guess" }, p.hit ? ["「", h("b", {}, p.guess), "」だ！と見ぬいて"] : p.guess ? ["「", h("b", {}, p.guess), "」だと思って…"] : "わからなかったけど…"),
-            h("span", { class: "mark" }, p.ok ? "⭕ つながった" : "❌ つながってない")
-          )
-        );
-      return h(
-        "li",
-        {},
-        link,
-        h("div", { class: "frame" }, picture(p, 1000), h("span", { class: "num" }, p.pos), picMenu(p, me, reload)),
-        add(h("div", { class: "answer" }, p.hidden ? h("b", {}, "？？？") : h("b", {}, p.answer), h("span", {}, p.hidden ? "この絵は非表示になりました" : p.name || "ななしさん")))
-      );
-    })
+  // 1枚ずつ：推理 → 絵 → 答え → つながったか
+  const steps = c.pics.map((p, i) => {
+    const next = c.pics[i + 1];
+    const guess =
+      i > 0 && p.guess !== undefined
+        ? h("p", { class: "guess" }, p.hit ? ["「", h("b", {}, p.guess), "」だ！と見ぬいて"] : p.guess ? ["「", h("b", {}, p.guess), "」だと思って…"] : "わからなかったけど…")
+        : null;
+    const pen = i > 0 ? redPen(p.ok) : null;
+    const paper = picture(p, 800);
+    const answer = h("div", { class: "answer" }, p.hidden ? h("b", {}, "？？？") : letters(p.answer, i > 0 && p.ok, Boolean(next?.ok)), h("span", {}, p.hidden ? "この絵は非表示になりました" : p.name || "ななしさん"));
+    const mark = i > 0 ? h("p", { class: `mark ${p.ok ? "ok" : "ng"}` }, p.ok ? "つながった！" : "つながってない…") : null;
+    const li = h("li", {}, guess, h("div", { class: "frame" }, paper, h("span", { class: "num" }, p.pos), pen, picMenu(p, me, reload)), answer, mark);
+    return { li, guess, paper, strokes: p.strokes, answer, pen, mark, ok: p.ok };
+  });
+
+  const score = perfect ? "ぜんぶつながった！" : ok === 0 ? "みごとに、バラバラ！" : `${joins.length}か所中、${ok}か所つながった`;
+  const end = h(
+    "div",
+    { class: `result${c.finale ? " finale-n" : ""}` },
+    c.finale ? h("p", { class: "big-n", "aria-hidden": "true" }, "ん") : null,
+    c.finale ? h("p", { class: "finale" }, "「ん」で、きれいにしめくくり！") : null,
+    film(c.count, c),
+    h("p", { class: "score" }, score),
+    c.how === "stale" ? h("p", {}, "続きがしばらくなかったので、ここで答え合わせになりました") : null,
+    h("img", { class: "end-cat", src: "/img/cat.png", alt: "" }),
+    h("a", { class: "go", href: "#/" }, "ほかの列も見る")
   );
-  const end = add(
-    h(
-      "div",
-      { class: "result" },
-      c.finale ? h("p", { class: "finale" }, "🎉「ん」で、きれいにしめくくり！") : null,
-      h("p", { class: "score" }, ok === links.length ? "ぜんぶつながった！" : `${links.length}か所のうち、${ok}か所つながった`),
-      c.how === "stale" ? h("p", {}, "続きがしばらくなかったので、ここで答え合わせになりました") : null,
-      h("a", { class: "go", href: "#/" }, "ほかの列も見る")
-    )
-  );
-  // まず答えをかくして、1つずつめくる。2回目からは全部見せる
+  const again = h("button", { type: "button", class: "tool again" }, "▶ もう一度、最初から見る");
+  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, h("ol", { class: "reveal" }, steps.map((s) => s.li)), end);
+
+  // はじめて見る列は1枚ずつ、2回目からは全部見せる
   const key = "es-seen";
   const before = memo.get(key) || [];
+  const show = { steps, end, again, party: c.finale || perfect };
+  const finish = () => memo.set(key, [c.id, ...before.filter((x) => x !== c.id)].slice(0, 200));
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const show = h("button", { type: "button", class: "tool skip" }, "全部めくる");
-  const again = h("button", { type: "button", class: "tool again" }, "もう一度、順番にめくる");
-  const all = () => {
-    stopReveal();
-    for (const s of steps) s.classList.add("on");
-    show.hidden = true;
+  again.onclick = () => playReveal(show, finish);
+  if (calm || before.includes(c.id)) {
+    showAll(show);
     again.hidden = calm;
-    memo.set(key, [c.id, ...before.filter((x) => x !== c.id)].slice(0, 200));
-  };
-  const play = () => {
-    for (const s of steps) s.classList.remove("on");
-    show.hidden = false;
-    again.hidden = true;
-    let i = 0;
-    const next = () => {
-      const s = steps[i++];
-      s.classList.add("on");
-      s.scrollIntoView({ block: "center", behavior: "smooth" });
-      if (i === steps.length) all();
-      else playing = setTimeout(next, s.classList.contains("link") ? 1100 : 1500);
-    };
-    playing = setTimeout(next, 900);
-  };
-  show.onclick = all;
-  again.onclick = () => {
-    scrollTo({ top: 0 });
-    play();
-  };
-  $("#chain").replaceChildren(h("h2", {}, "答え合わせ"), again, list, end, show);
-  if (calm || before.includes(c.id)) all();
-  else play();
+    finish();
+  } else playReveal(show, finish);
 }

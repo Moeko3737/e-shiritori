@@ -84,15 +84,16 @@ export function drawPicture(canvas, strokes, px) {
 }
 
 // 描いた過程を早送りで見せる。止める関数を返す
-export function replay(pic, strokes) {
+export function replay(pic, strokes, { ms: fixed, done: finished } = {}) {
   let raf = 0;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     pic.reset(strokes);
     pic.show();
+    finished?.();
     return () => {};
   }
   const total = strokes.reduce((n, s) => n + s.p.length / 2, 0);
-  const ms = Math.min(4000, 800 + total * 6);
+  const ms = fixed || Math.min(4000, 800 + total * 6);
   const start = performance.now();
   let at = 0; // 描き終わった線の数
   let done = 0; // 描き終わった点の数
@@ -110,6 +111,7 @@ export function replay(pic, strokes) {
     if (now - start < ms) return void (raf = requestAnimationFrame(step));
     pic.reset(strokes); // 最後にきれいに描き直す
     pic.show();
+    finished?.();
   };
   raf = requestAnimationFrame(step);
   return () => cancelAnimationFrame(raf);
