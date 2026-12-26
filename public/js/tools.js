@@ -3,6 +3,7 @@ import { Pad } from "./pad.js";
 import { COLORS, WIDTHS, LAYERS, hasInk } from "./strokes.js";
 import { MORE, recentColors, rememberColor } from "./palette.js";
 import { SHAPES } from "./shapes.js";
+import { cursorFor } from "./cursor.js";
 import { $ } from "./util.js";
 
 export const pad = new Pad($("#pad"), { key: "es-draft", onChange: refresh });
@@ -110,7 +111,11 @@ window.addEventListener("keydown", (e) => {
   e.shiftKey ? pad.redo() : pad.undo();
 });
 
+const setCursor = () => ($("#pad").style.cursor = cursorFor(pad, $("#pad").clientWidth));
+new ResizeObserver(setCursor).observe($("#pad"));
+
 function refresh() {
+  setCursor();
   const ink = hasInk(pad.strokes());
   $("#layer").textContent = `レイヤー${pad.layer + 1}`;
   const at = COLORS.findIndex((c) => c.hex === pad.color);
