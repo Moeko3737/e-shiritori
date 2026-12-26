@@ -290,14 +290,12 @@ input:not([type="color"]) { display: block; width: 100%; height: 46px; margin-to
   .film { gap: 2px; }
   .film li:empty { border-width: 1px; }
 }
-@media (max-width: 385px) {
-  #home h1 { font-size: 18px; gap: 4px; }
-  #home h1 img { width: 40px; }
-  #account { padding-inline: 10px; }
+/* スマホ：画面の幅に合わせて、名前とねこを縮める（ボタンの文字が切れないように） */
+@media (max-width: 480px) {
+  #home h1 { font-size: min(21px, 4.8vw); gap: 4px; }
+  #home h1 img { width: min(48px, 11vw); }
+  #account { flex: none; max-width: 27vw; padding-inline: 10px; }
 }
 @media (max-width: 350px) {
-  #home h1 { font-size: 17px; }
-  #home h1 img { width: 32px; }
-  #account { padding-inline: 10px; }
   .busy { font-size: 11px; }
 }
