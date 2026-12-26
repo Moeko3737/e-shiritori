@@ -26,6 +26,10 @@ body.drawing { overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
 #draw { display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 header { flex: none; gap: 10px; display: flex; align-items: center; justify-content: space-between; height: 52px; }
 h1 { flex: none; white-space: nowrap; margin: 0; font-size: 21px; font-weight: 800; letter-spacing: .04em; }
+#home header { height: 64px; }
+#home h1 { display: flex; align-items: center; gap: 6px; }
+#home h1 img { width: 48px; height: auto; }
+@media (min-width: 761px) { #home header { height: 96px; } #home h1 { font-size: 30px; gap: 12px; } #home h1 img { width: 92px; } }
 .pill { border: 2px solid var(--ink); background: none; border-radius: 99px; padding: 5px 14px; font-size: 14px; font-weight: 700; min-height: 36px; }
 
 #strip { flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; padding: 4px 3px; }
@@ -130,8 +134,9 @@ h2 { font-size: 19px; margin: 28px 0 12px; }
 .in-app { background: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px; line-height: 1.6; }
 #bands { display: grid; gap: 8px; }
 .band { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border: none; border-radius: 14px; background: var(--box); font-size: 15px; text-align: left; text-decoration: none; }
-.band b { flex: none; text-decoration: underline; text-underline-offset: 4px; }
+.band b { flex: none; padding: 11px 16px; border-radius: 12px; background: var(--ink); color: #fff; }
 .band.party { background: var(--ink); color: #fff; }
+.band.party b { background: #fff; color: var(--ink); }
 
 .paper { display: block; width: 100%; aspect-ratio: 1; background: #fff; border-radius: 4px; }
 .paper.hid { display: grid; place-items: center; background: #ece5cc; color: #7a7460; font-size: 11px; }
@@ -142,11 +147,14 @@ h2 { font-size: 19px; margin: 28px 0 12px; }
 .film li:empty { border: 2px dashed #d9c98f; }
 .film .hid { font-size: 0; }
 .card.done .film { grid-template-columns: repeat(4, 1fr); }
-.card-foot { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; font-size: 13px; }
-.card-foot > * { word-break: keep-all; }
+.card-foot { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.card-foot > * { overflow-wrap: anywhere; }
 .card-foot strong { font-size: 14px; }
-.cta { text-decoration: underline; text-underline-offset: 3px; }
-.busy { opacity: .65; }
+.cta, .busy { display: grid; place-items: center; min-height: 48px; padding: 4px 6px; border-radius: 13px; text-align: center; font-weight: 800; }
+.cta { background: var(--ink); color: #fff; font-size: 17px; }
+.done .cta { background: #fff; color: var(--ink); border: 2px solid var(--ink); font-size: 14px; }
+.busy { background: #efe5c2; font-size: 13px; font-weight: 700; }
+.card:hover .cta { filter: brightness(1.15); }
 .last-one { box-shadow: 0 0 0 4px var(--ink); }
 .start { display: block; margin-top: 14px; padding: 16px; border: 3px dashed var(--ink); border-radius: 16px; text-align: center; font-weight: 800; text-decoration: none; }
 .start.is-off { display: none; }
@@ -162,7 +170,7 @@ footer { display: flex; gap: 20px; margin: 48px 0 24px; font-size: 13px; }
 .wait { background: var(--box); border-radius: 14px; padding: 14px 16px; line-height: 1.7; font-size: 15px; }
 .start-box { background: var(--box); border-radius: 18px; padding: 16px; }
 .start-box ul { margin: 0 0 14px; padding-left: 1.2em; font-size: 13px; line-height: 1.7; }
-.start-box .go { width: 100%; }
+.start-box .go { width: 100%; height: 60px; font-size: 20px; }
 .back { display: block; text-align: center; margin: 20px 0; font-size: 14px; }
 .menu { position: absolute; right: 4px; top: 4px; }
 .menu summary { list-style: none; width: 32px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .85); font-weight: 800; cursor: pointer; }
@@ -228,9 +236,10 @@ input:not([type="color"]) { display: block; width: 100%; height: 46px; margin-to
   .card { padding: 8px; align-content: start; }
   .film { gap: 2px; }
   .film li:empty { border-width: 1px; }
-  .card-foot { flex-direction: column; gap: 2px; }
 }
 @media (max-width: 350px) {
-  #home h1 { font-size: 18px; }
+  #home h1 { font-size: 17px; }
+  #home h1 img { width: 32px; }
   #account { padding-inline: 10px; }
+  .busy { font-size: 11px; }
 }
