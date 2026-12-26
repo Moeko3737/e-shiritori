@@ -101,9 +101,12 @@ export class GameStore {
     ])
       sql.exec(q);
     // あとから足した列（すでにあれば何もしない）。welcomed: はじめての名前の設定がすんだか
-    try {
-      sql.exec("ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0");
-    } catch {}
+    // name_open: 列の途中でも名前を見せてよいか。「名前は完成してから出る」と案内していたころの絵は 0 のまま
+    for (const q of ["ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0", "ALTER TABLE pics ADD COLUMN name_open INTEGER NOT NULL DEFAULT 0"]) {
+      try {
+        sql.exec(q);
+      } catch {}
+    }
     sql.exec("CREATE INDEX IF NOT EXISTS chains_done ON chains(done_at)");
   }
 
@@ -279,7 +282,7 @@ export class GameStore {
     return { items: items.map((c) => ({ ...summary(c), doneAt: c.doneAt })) };
   }
 
-  // 列1本。答え・推理・名前は、完成するまで渡さない
+  // 列1本。答えと推理は、完成するまで渡さない
   chain(id, { who, user, admin }) {
     this.sweep();
     const c = this.first("SELECT * FROM chains WHERE id = ?", String(id));
@@ -298,7 +301,7 @@ export class GameStore {
       pics: pics.map((p, i) => {
         const v = { id: p.id, pos: p.pos, hidden: p.hidden > 0, canRestore: admin && canRestore(p) ? true : undefined, mine: Boolean(user) && p.user_id === user.id };
         if (!v.hidden) v.strokes = JSON.parse(p.strokes);
-        if (!done) return v;
+        if (!done) return p.name_open && !v.hidden ? { ...v, name: p.name } : v;
         const prev = pics[i - 1];
         // 伏せた絵は答えも伏せる。つながったかどうかだけは残す
         if (!v.hidden) Object.assign(v, { answer: p.answer, name: p.name });
@@ -390,7 +393,7 @@ export class GameStore {
     const chainId = chain ? String(chain) : randomToken(6);
     if (!chain) this.sql.exec("INSERT INTO chains (id, started_by, created_at, updated_at) VALUES (?, ?, ?, ?)", chainId, user.id, now, now);
     this.sql.exec(
-      "INSERT INTO pics (id, chain_id, pos, user_id, name, strokes, guess, answer, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO pics (id, chain_id, pos, user_id, name, strokes, guess, answer, created_at, name_open) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
       randomToken(9), chainId, pos, user.id, name, text, guess, answer, now
     );
     this.sql.exec("UPDATE chains SET updated_at = ? WHERE id = ?", now, chainId);

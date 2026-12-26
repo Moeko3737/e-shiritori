@@ -5,7 +5,7 @@ import { Picture, replay } from "./picture.js";
 import { hasInk } from "./strokes.js";
 import { nextHint } from "./hints.js";
 import { GOAL, checkWords, lastKana, toHira } from "./word.js";
-import { loadChain, picture } from "./views.js";
+import { byline, loadChain, picture } from "./views.js";
 import { reconnect } from "./live.js";
 
 // いま取り組んでいる1枚。{ chain, last, pos, until, canExtend, guess, answer, name, posting }
@@ -108,6 +108,7 @@ $("#time").onclick = async () => {
 function look(i) {
   const p = pics[i];
   $("#look-body").replaceChildren(picture(p, 1000));
+  $("#look-by").textContent = byline(p);
   $("#look-title").textContent = `${p.pos}枚目${i === pics.length - 1 ? "（この続きを描く）" : ""}`;
   $("#look-prev").disabled = i === 0;
   $("#look-next").disabled = i === pics.length - 1;

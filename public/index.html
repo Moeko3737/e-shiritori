@@ -132,6 +132,7 @@
   <dialog id="look" aria-labelledby="look-title">
     <h2 id="look-title"></h2>
     <div id="look-body"></div>
+    <p id="look-by" class="by"></p>
     <div class="row">
       <button id="look-prev" class="tool" type="button">◀ 前</button>
       <button id="look-next" class="tool" type="button">次 ▶</button>
@@ -155,8 +156,9 @@
         <small id="answer-tip"></small>
         <small id="next-tip"></small>
       </label>
-      <label>この絵に付ける名前
+      <label>この絵を描いた人の名前
         <input id="name" maxlength="12" autocomplete="off" placeholder="空なら「ななしさん」">
+        <small>投稿するとすぐ、絵と一緒にみんなに見えます</small>
       </label>
       <p class="note">答え合わせでは、いま上で流れている<strong>描いた過程の早送り</strong>も、みんなに見えます。</p>
       <p id="login-note">荒らし防止のため、投稿するときだけ Google ログインをお願いしています。メールアドレスや本名は受け取りません。絵はこのまま残るよ。</p>
@@ -175,7 +177,7 @@
       <p id="me-first">みんなに見える名前を決めてね。本名ではなく、ニックネームがおすすめです。</p>
       <label>名前
         <input id="me-name" maxlength="12" autocomplete="off" placeholder="空なら「ななしさん」">
-        <small>名前は、列が完成して答え合わせになったときに出ます。あとから変えられます（投稿ずみの絵の名前は、そのまま）</small>
+        <small>名前は、あなたの絵と一緒に、サイトを見た人みんなに見えます。あとから変えられます（投稿ずみの絵の名前は、そのまま）</small>
       </label>
       <p id="me-error" class="error" role="alert"></p>
       <div class="row">

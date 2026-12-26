@@ -79,7 +79,10 @@ test("8人でつなぐと完成。答えは完成するまで見えず、参加�
   const mid = (await w.person()("GET", `/api/chain/${id}`)).body;
   assert.equal(mid.count, 7);
   assert.equal(mid.pics.length, 7); // それまでの絵は全部見える
-  assert.ok(!/りんご|いちばん|answer|guess|user/.test(JSON.stringify(mid)));
+  assert.ok(!/りんご|answer|guess|user/.test(JSON.stringify(mid)));
+  assert.deepEqual([mid.pics[0].name, mid.pics[1].name], ["いちばん", ""]); // だれの絵かは途中でも見える
+  w.store.sql.exec("UPDATE pics SET name_open = 0 WHERE pos = 1"); // 「完成してから出る」と案内していたころの絵
+  assert.equal((await w.person()("GET", `/api/chain/${id}`)).body.pics[0].name, undefined);
   assert.deepEqual((await draw(ps[7], id, WORDS[7], "しま")).body, { error: "「しま」の次だから、「ま」から始まる言葉にしてね" });
   assert.equal((await draw(ps[7], id, WORDS[7], WORDS[6])).body.done, true);
 

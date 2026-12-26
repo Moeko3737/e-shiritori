@@ -163,6 +163,9 @@ function deleteButton(c, me) {
   return h("button", { type: "button", class: "quiet", onclick: run }, "管理人：この列を消す");
 }
 
+// だれの絵か（案内が変わる前の絵は、完成するまで出さない）
+export const byline = (p) => (p.name === undefined ? "" : `${p.name || "ななしさん"} の絵`);
+
 // ---------- つなぎ中の列 ----------
 export function renderOpen(c, me, start, reload) {
   const last = c.pics.at(-1);
@@ -170,8 +173,9 @@ export function renderOpen(c, me, start, reload) {
   fill($("#chain"), 
     h("h2", {}, `${c.count + 1}人目をぼしゅう中`),
     h("p", { class: "lead" }, "これまでの絵を見て、最後の絵の名前を当ててね。答えは、完成するまでひみつ。"),
-    old.length ? h("ol", { class: "past" }, old.map((p) => h("li", {}, picture(p, 400), h("span", { class: "num" }, p.pos), picMenu(p, me, reload)))) : null,
+    old.length ? h("ol", { class: "past" }, old.map((p) => h("li", {}, picture(p, 400), h("span", { class: "num" }, p.pos), picMenu(p, me, reload), h("p", { class: "by" }, p.name === undefined ? "" : p.name || "ななしさん")))) : null,
     h("div", { class: "latest" }, picture(last, 1000), h("span", { class: "num" }, last.pos), picMenu(last, me, reload)),
+    byline(last) ? h("p", { class: "by" }, byline(last)) : null,
     h("p", { class: "ask" }, last.hidden ? "最後の絵は非表示になっています。それまでの絵から想像して続けてね" : "この絵は、なんだろう？"),
     h("section", { class: "kana-box" }, h("h3", {}, "つなぎ方のルール"), $("#kana .kana").cloneNode(true)),
     c.busy

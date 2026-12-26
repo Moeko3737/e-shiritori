@@ -188,6 +188,9 @@ footer { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 48px 0 24px; fo
 .past { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .past li, .latest, .frame { position: relative; }
 .num { position: absolute; left: 6px; top: 6px; min-width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: 13px; font-weight: 800; }
+.by { margin: 6px 2px 0; font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+.by:empty { display: none; }
+.past .by { font-size: 11px; line-height: 1.4; }
 .ask { text-align: center; font-size: 18px; font-weight: 800; margin: 16px 0; }
 .wait { background: var(--box); border-radius: 14px; padding: 14px 16px; line-height: 1.7; font-size: 15px; }
 .start-box { background: var(--box); border-radius: 18px; padding: 16px; }
