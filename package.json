@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "絵しりとり：前の絵を推理して、続きを1枚描く。8枚たまったら答え合わせ",
+  "description": "みんなde絵しりとり：前の絵を推理して、続きを1枚描く。8枚たまったら答え合わせ",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
